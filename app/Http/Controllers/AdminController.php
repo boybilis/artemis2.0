@@ -1685,6 +1685,7 @@ class AdminController extends Controller
             'correct_answers' => 'nullable|array|min:1',
             'correct_answers.*' => 'integer|min:0',
             'question_image' => 'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:5120',
+            'image_position' => 'sometimes|required|in:before,after',
             'remove_question_image' => 'nullable|boolean',
             'response_config' => 'required_if:response_type,grid,cloze,highlight|nullable|json',
             'maximum_points' => 'nullable|numeric|min:0.01|max:9999',
@@ -1748,6 +1749,7 @@ class AdminController extends Controller
                 'topic_id' => $data['topic_id'] ?? null, 'subtopic_id' => $data['subtopic_id'] ?? null, 'course_id' => $courseId,
                 'question_type' => $data['question_type'], 'response_type' => $data['response_type'], 'category' => $data['category'],
                 'question' => $data['question'], 'rationale' => $data['rationale'] ?? null, 'options' => [], 'answer' => 0, 'correct_answers' => [],
+                ...array_intersect_key($data, ['image_position' => true]),
                 'response_config' => $config, 'maximum_points' => $data['maximum_points'] ?? ($config['maximum_points'] ?? 1),
                 'scoring_method' => $data['scoring_method'] ?? 'all_or_nothing',
             ];
@@ -1788,6 +1790,7 @@ class AdminController extends Controller
             'answer' => $answers[0],
             'correct_answers' => $answers,
             'response_config' => null,
+            ...array_intersect_key($data, ['image_position' => true]),
             'maximum_points' => $data['maximum_points'] ?? 1,
             'scoring_method' => $data['scoring_method'] ?? 'all_or_nothing',
         ];

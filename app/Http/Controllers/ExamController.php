@@ -184,7 +184,7 @@ class ExamController extends Controller
     {
         $questions = app(AssessmentQuestionSelector::class)->select($this->previewAssessment($course, $subtopic), min(200, $subtopic->assessment_question_count ?: 200));
         return response()->json(['questions'=>$questions->map(fn ($q) => [
-            'id'=>$q->id, 'question'=>$q->question, 'imageUrl'=>$q->imageUrl(),
+            'id'=>$q->id, 'question'=>$q->question, 'imageUrl'=>$q->imageUrl(), 'imagePosition'=>$q->image_position ?? 'before',
             'options'=>$q->options, 'responseType'=>$q->response_type, 'responseConfig'=>$q->learnerResponseConfig(), 'maximumPoints'=>(float) $q->maximum_points,
         ]), 'timeLimitMinutes'=>$subtopic->assessment_time_limit_minutes])->header('Cache-Control', 'private, no-store');
     }
@@ -203,7 +203,7 @@ class ExamController extends Controller
             $grade = $question->gradeAnswer($answer);
             $earned += $grade['earned'];
             $possible += $grade['possible'];
-            $review[] = ['question'=>$question->question, 'imageUrl'=>$question->imageUrl(),
+            $review[] = ['question'=>$question->question, 'imageUrl'=>$question->imageUrl(), 'imagePosition'=>$question->image_position ?? 'before',
                 'learnerAnswer'=>$question->formatAnswerForReview($answer), 'correctAnswer'=>$question->correctAnswerForReview(), 'rationale'=>$question->rationale, 'correct'=>$grade['correct']];
         }
         return response()->json(['score'=>$earned, 'total'=>$possible, 'questions'=>$review,
@@ -231,7 +231,7 @@ class ExamController extends Controller
         session()->put("subtopic_exam_{$user->id}_{$batch->id}_{$item->id}", $questions->pluck('id')->all());
         session()->put("subtopic_exam_deadline_{$user->id}_{$batch->id}_{$item->id}", $item->assessment_time_limit_minutes ? now()->addMinutes((int) $item->assessment_time_limit_minutes)->timestamp : null);
         return response()->json(['success' => true, 'title' => $item->title, 'questions' => $questions->map(fn ($q) => [
-            'id' => $q->id, 'question' => $q->question, 'imageUrl' => $q->imageUrl(),
+            'id' => $q->id, 'question' => $q->question, 'imageUrl' => $q->imageUrl(), 'imagePosition'=>$q->image_position ?? 'before',
             'options' => $q->options, 'responseType' => $q->response_type, 'responseConfig' => $q->learnerResponseConfig(), 'maximumPoints' => (float) $q->maximum_points,
         ]), 'attemptsUsed' => $used, 'maximumAttempts' => $limit, 'timeLimitMinutes' => $item->assessment_time_limit_minutes ? (int) $item->assessment_time_limit_minutes : null]);
     }
@@ -259,7 +259,7 @@ class ExamController extends Controller
                 $submitted = $request->input("answers.$index");
                 $grade = $question->gradeAnswer($submitted);
                 $earned += $grade['earned']; $possible += $grade['possible'];
-                $reviewItem = ['question'=>$question->question,'imageUrl'=>$question->imageUrl(),'learnerAnswer'=>$question->formatAnswerForReview($submitted),'correctAnswer'=>$question->correctAnswerForReview(),'rationale'=>$question->rationale ?: 'No rationale was provided.','correct'=>(bool)$grade['correct']];
+                $reviewItem = ['question'=>$question->question,'imageUrl'=>$question->imageUrl(),'imagePosition'=>$question->image_position ?? 'before','learnerAnswer'=>$question->formatAnswerForReview($submitted),'correctAnswer'=>$question->correctAnswerForReview(),'rationale'=>$question->rationale ?: 'No rationale was provided.','correct'=>(bool)$grade['correct']];
                 $reviewQuestions[] = $reviewItem;
                 if ($grade['correct']) $score++; else $incorrectQuestions[] = $reviewItem;
             }
@@ -317,6 +317,7 @@ class ExamController extends Controller
                 'id' => $q->id,
                 'question' => $q->question,
                 'imageUrl' => $q->imageUrl(),
+                'imagePosition' => $q->image_position ?? 'before',
                 'options' => $q->options,
                 'responseType' => $q->response_type,
                 'responseConfig' => $q->learnerResponseConfig(),
@@ -390,7 +391,7 @@ class ExamController extends Controller
                 $grade = $q->gradeAnswer($submitted);
                 $pointsEarned += $grade['earned'];
                 $pointsPossible += $grade['possible'];
-                $reviewItem = ['question'=>$q->question,'imageUrl'=>$q->imageUrl(),'learnerAnswer'=>$q->formatAnswerForReview($submitted),'correctAnswer'=>$q->correctAnswerForReview(),'rationale'=>$q->rationale ?: 'No rationale was provided.','correct'=>(bool)$grade['correct']];
+                $reviewItem = ['question'=>$q->question,'imageUrl'=>$q->imageUrl(),'imagePosition'=>$q->image_position ?? 'before','learnerAnswer'=>$q->formatAnswerForReview($submitted),'correctAnswer'=>$q->correctAnswerForReview(),'rationale'=>$q->rationale ?: 'No rationale was provided.','correct'=>(bool)$grade['correct']];
                 $reviewQuestions[] = $reviewItem;
                 if ($grade['correct']) $score++; else $incorrectQuestions[] = $reviewItem;
             }

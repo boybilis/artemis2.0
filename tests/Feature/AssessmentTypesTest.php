@@ -209,14 +209,21 @@ class AssessmentTypesTest extends TestCase
             'question_type' => 'quiz', 'response_type' => 'single',
             'topic_id' => $topic->id, 'question' => 'AJAX question',
             'options' => ['First', 'Second'], 'answer' => 0,
+            'image_position' => 'after',
         ];
         $this->postJson($url, $data)->assertCreated()
             ->assertJson(['success' => true, 'message' => 'Question created successfully.']);
         $question = QuizQuestion::firstOrFail();
         $this->assertSame('approved', $question->status);
+        $this->assertSame('after', $question->image_position);
         $this->postJson($url.'/'.$question->id, array_replace($data, ['question' => 'Updated AJAX question']))
             ->assertOk()->assertJson(['success' => true]);
         $this->assertSame('Updated AJAX question', $question->refresh()->question);
+        $this->postJson($url.'/'.$question->id, array_replace($data, ['image_position' => 'before']))
+            ->assertOk();
+        $this->assertSame('before', $question->refresh()->image_position);
+        $this->postJson($url, array_replace($data, ['image_position' => 'invalid']))
+            ->assertUnprocessable()->assertJsonValidationErrors('image_position');
         $this->postJson($url, array_replace($data, ['question' => '']))
             ->assertUnprocessable()->assertJsonValidationErrors('question');
         $this->assertSame(1, QuizQuestion::count());
@@ -247,6 +254,7 @@ class AssessmentTypesTest extends TestCase
         $this->assertSame(6, count($question->options));
         $this->assertSame([0, 2, 5], $question->correct_answers);
         $this->assertSame('pending', $question->status);
+        $this->assertSame('before', $question->image_position);
         Storage::disk('public')->assertExists($question->image_path);
     }
 

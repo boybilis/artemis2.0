@@ -3380,6 +3380,10 @@ async function renderQuestion() {
     }
     const questionImageContainer = $('question-image-container');
     const questionImage = $('question-image');
+    if (questionImageContainer && qTextEl) {
+        if (q.imagePosition === 'after') qTextEl.after(questionImageContainer);
+        else qTextEl.before(questionImageContainer);
+    }
     if (questionImageContainer && questionImage) {
         if (q.imageUrl) {
             questionImage.src = q.imageUrl;
@@ -3753,8 +3757,9 @@ function renderAssessmentSummaryQuestion(index) {
     const detail = $('assessment-summary-question-detail');
     detail.innerHTML = `
         <div class="assessment-summary-detail-heading"><span>Question ${index + 1} of ${assessmentSummaryQuestions.length}</span><strong class="${item.correct ? 'result-correct' : 'result-wrong'}">${item.correct ? 'Correct' : 'Incorrect'}</strong></div>
-        ${item.imageUrl ? `<img class="assessment-summary-detail-image" src="${escapeHtml(item.imageUrl)}" alt="Question reference">` : ''}
+        ${item.imageUrl && item.imagePosition !== 'after' ? `<img class="assessment-summary-detail-image" src="${escapeHtml(item.imageUrl)}" alt="Question reference">` : ''}
         <h3>${escapeHtml(item.question || 'Question')}</h3>
+        ${item.imageUrl && item.imagePosition === 'after' ? `<img class="assessment-summary-detail-image" src="${escapeHtml(item.imageUrl)}" alt="Question reference">` : ''}
         <div class="assessment-summary-answer-card ${item.correct ? 'answer-correct' : 'answer-wrong'}"><span>Your answer</span><p>${escapeHtml(item.learnerAnswer || 'No answer')}</p></div>
         <div class="assessment-summary-answer-card answer-correct"><span>Correct answer</span><p>${escapeHtml(item.correctAnswer || '')}</p></div>
         <div class="assessment-summary-rationale-card"><span>Rationale</span><p>${escapeHtml(item.rationale || 'No rationale was provided.')}</p>${item.rationaleImageUrl ? `<img class="assessment-summary-rationale-image" src="${escapeHtml(item.rationaleImageUrl)}" alt="Rationale reference">` : ''}${item.rationaleVideoUrl ? `<a class="assessment-summary-rationale-video" href="${escapeHtml(item.rationaleVideoUrl)}" target="_blank" rel="noopener noreferrer"><i data-lucide="play-circle"></i> Watch rationale video</a>` : ''}</div>`;

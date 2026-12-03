@@ -12,7 +12,7 @@ class QuizQuestion extends Model
     protected $fillable = [
         'topic_id', 'subtopic_id', 'question', 'rationale', 'image_path', 'image_filename', 'options', 'answer', 'correct_answers',
         'question_type', 'response_type', 'category', 'status', 'course_id',
-        'response_config', 'maximum_points', 'scoring_method',
+        'response_config', 'maximum_points', 'scoring_method', 'image_position',
     ];
 
     protected function casts(): array

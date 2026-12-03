@@ -190,6 +190,7 @@
                                         data-options="{{ base64_encode(json_encode($question->options)) }}"
                                         data-response-config="{{ base64_encode(json_encode($question->response_config)) }}"
                                         data-image-url="{{ $question->imageUrl() }}"
+                                        data-image-position="{{ $question->image_position ?? 'before' }}"
                                         data-rationale="{{ base64_encode($question->rationale ?? '') }}"
                                         aria-label="Preview question" title="Preview question"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
                                 @if($question->status === 'pending' && $isAdmin)
@@ -216,6 +217,7 @@
                                             data-options="{{ json_encode($question->options) }}"
                                             data-answers="{{ json_encode($question->correct_answers ?: [$question->answer]) }}"
                                             data-image-url="{{ $question->imageUrl() }}"
+                                            data-image-position="{{ $question->image_position ?? 'before' }}"
                                             aria-label="Edit question" title="Edit question">
                                         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 5 5L8 21H3v-5zM13 6l5 5"/></svg>
                                     </button>
@@ -447,6 +449,11 @@
                 <div class="field full">
                     <label for="q_image">Reference Image (optional)</label>
                     <input type="file" id="q_image" name="question_image" accept="image/jpeg,image/png,image/webp,image/gif">
+                    <label for="q_image_position" style="margin-top:.75rem">Reference image placement</label>
+                    <select id="q_image_position" name="image_position">
+                        <option value="before">Before the question</option>
+                        <option value="after">After the question</option>
+                    </select>
                     <input type="hidden" id="remove_question_image" name="remove_question_image" value="0">
                     <div id="q_image_preview_wrap" style="display:none; margin-top:0.75rem;">
                         <img id="q_image_preview" alt="Question image preview" style="max-width:100%; max-height:240px; object-fit:contain; border-radius:8px; border:1px solid var(--border);">
@@ -570,6 +577,7 @@
         document.getElementById('q_category').value = 'average';
         document.getElementById('q_scoring_method').value = 'all_or_nothing';
         document.getElementById('q_image').value = '';
+        document.getElementById('q_image_position').value = 'before';
         document.getElementById('remove_question_image').value = '0';
         document.getElementById('q_image_preview_wrap').style.display = 'none';
         renderQuestionOptions(['', '', '', ''], [0]);
@@ -754,6 +762,7 @@
             const options = JSON.parse(btn.dataset.options);
             const answers = JSON.parse(btn.dataset.answers);
             const imageUrl = btn.dataset.imageUrl;
+            document.getElementById('q_image_position').value = btn.dataset.imagePosition || 'before';
             const matrixConfig = btn.dataset.responseConfig ? JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(btn.dataset.responseConfig), c => c.charCodeAt(0)))) : null;
 
             document.getElementById('modalTitle').textContent = 'Edit Question';
@@ -818,6 +827,9 @@
         document.getElementById('bank_preview_instruction').textContent = responseType === 'grid' ? 'Complete every response cell in the matrix.' : (responseType === 'cloze' ? 'Select the best answer for every dropdown.' : (responseType === 'highlight' ? 'Select every word or phrase that should be highlighted.' : (responseType === 'sata' ? 'Select all answers that apply.' : 'Select the best answer.')));
         const imageWrap = document.getElementById('bank_preview_image_wrap');
         const image = document.getElementById('bank_preview_image');
+        const questionHeading = document.getElementById('bank_preview_question');
+        if (button.dataset.imagePosition === 'after') questionHeading.after(imageWrap);
+        else questionHeading.before(imageWrap);
         if (button.dataset.imageUrl) { image.src = button.dataset.imageUrl; imageWrap.style.display = 'block'; }
         else { image.removeAttribute('src'); imageWrap.style.display = 'none'; }
         const response = document.getElementById('bank_preview_response');
