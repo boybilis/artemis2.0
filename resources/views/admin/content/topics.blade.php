@@ -341,25 +341,6 @@
         </div>
     </section>
 
-    <aside class="panel">
-        <p class="panel-label">Course structure</p>
-        <h2 class="panel-title">Artemis Review Learning Flow</h2>
-        <p class="panel-subtitle" style="line-height: 1.6;">Courses are organized into <strong>Subjects</strong>, <strong>Topics</strong>, and learning contents such as PDFs, videos, Pre-tests, Post-tests, and Practice Tests. Learners complete each required content to build subject progress. The course-level <strong>Mock Exam</strong> appears below the subject list when approved Mock Exam questions are available and unlocks only after every subject reaches 100%.</p>
-        <div class="list-stack">
-            <div class="list-item">
-                <strong>Topics</strong>
-                <span class="muted">Top-level course modules (e.g., "Fundamentals of Nursing"). Each contains lessons and one quiz.</span>
-            </div>
-            <div class="list-item">
-                <strong>Subtopics</strong>
-                <span class="muted">Individual lessons inside a topic. Each has its own video and optional PDF/slides.</span>
-            </div>
-            <div class="list-item">
-                <strong>Video + PDF per Subtopic</strong>
-                <span class="muted">Students can switch between the video and the document slides for each subtopic.</span>
-            </div>
-        </div>
-    </aside>
 </div>
 
 <!-- ================= MODALS ================= -->
