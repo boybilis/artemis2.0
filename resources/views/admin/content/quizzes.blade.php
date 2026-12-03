@@ -1066,6 +1066,7 @@
     function syncBulkResponseTemplate() {
         const select = document.getElementById('bulk_response_type');
         document.getElementById('bulk_template_download').href = select.selectedOptions[0].dataset.template;
+        document.getElementById('bulk_template_download').download = new URL(select.selectedOptions[0].dataset.template, window.location.href).pathname.split('/').pop();
         const help = {
             single: 'Use option_a–option_h and one correct_answer letter, for example B.',
             sata: 'Use option_a–option_h and at least two correct_answers letters separated by |, for example A|C.',
@@ -1077,5 +1078,6 @@
         document.getElementById('bulk_csv_file').value = '';
         document.querySelector('#bulkQuestionForm [data-form-errors]').hidden = true;
     }
+    syncBulkResponseTemplate();
 </script>
 @endsection
