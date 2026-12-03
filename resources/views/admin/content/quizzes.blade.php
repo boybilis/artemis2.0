@@ -446,19 +446,21 @@
                     <small style="display:block;margin-top:.4rem;color:var(--text-muted)">Shown during answer review for every question type.</small>
                 </div>
 
-                <div class="field full">
+                <div class="field">
                     <label for="q_image">Reference Image (optional)</label>
                     <input type="file" id="q_image" name="question_image" accept="image/jpeg,image/png,image/webp,image/gif">
-                    <label for="q_image_position" style="margin-top:.75rem">Reference image placement</label>
+                </div>
+                <div class="field">
+                    <label for="q_image_position">Reference image placement</label>
                     <select id="q_image_position" name="image_position">
                         <option value="before">Before the question</option>
                         <option value="after">After the question</option>
                     </select>
-                    <input type="hidden" id="remove_question_image" name="remove_question_image" value="0">
-                    <div id="q_image_preview_wrap" style="display:none; margin-top:0.75rem;">
+                </div>
+                <input type="hidden" id="remove_question_image" name="remove_question_image" value="0">
+                <div class="field full" id="q_image_preview_wrap" style="display:none;">
                         <img id="q_image_preview" alt="Question image preview" style="max-width:100%; max-height:240px; object-fit:contain; border-radius:8px; border:1px solid var(--border);">
                         <button type="button" class="btn-ghost" onclick="removeQuestionImage()" style="display:block; margin-top:0.5rem;">Remove image</button>
-                    </div>
                 </div>
 
                 <div class="field full" id="standard_options_field">
