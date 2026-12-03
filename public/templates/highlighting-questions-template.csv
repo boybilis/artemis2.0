@@ -1,0 +1,2 @@
+response_type,question,response_config,category,rationale,maximum_points,scoring_method
+highlight,Highlight each mammal.,"{""type"":""highlight_text"",""segments"":[{""key"":""segment_1"",""text"":""cat"",""is_correct"":true},{""key"":""segment_2"",""text"":""eagle"",""is_correct"":false},{""key"":""segment_3"",""text"":""dog"",""is_correct"":true}]}",general,Cats and dogs are mammals.,1,all_or_nothing

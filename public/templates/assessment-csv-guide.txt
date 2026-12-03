@@ -1,0 +1,61 @@
+Assessment CSV upload guide
+
+Choose the response type in Bulk Upload Questions, then download its template.
+Use one question per CSV record. Do not change the column headers. Replace the
+sample questions before uploading. Select the target subject and assessment in
+the modal; IDs do not need to be included in the CSV.
+
+Save as comma-separated UTF-8 CSV. Fields containing commas, quotes or line
+breaks must be CSV-quoted. Excel handles the escaping when saving as CSV UTF-8.
+Do not paste formulas into answer cells. Keep response_type equal to the selected
+type; the newer templates include this column to catch template mismatches.
+
+Common fields
+question: required, up to 2,000 characters.
+category: general, easy, average, or difficult. Default: average.
+rationale: optional, up to 5,000 characters.
+maximum_points: between 0.01 and 9999. Default: 1.
+scoring_method: all_or_nothing or partial_credit. Default: all_or_nothing.
+Multiple Choice and SATA use all_or_nothing scoring.
+
+Multiple Choice
+Use option_a through option_h, with option_a and option_b populated.
+correct_answer contains one populated option letter, for example B.
+The original multiple-choice template remains supported.
+
+SATA
+Use the same option columns. correct_answers contains at least TWO distinct
+populated option letters separated by |, for example A|C|D.
+Each choice may contain up to 255 characters.
+
+Matrix, Cloze and Highlighting
+These types store structured answers. The response_config cell contains a JSON
+object. In Excel edit the cell as normal JSON, with single double-quotes, not
+the doubled quote escaping shown in a raw CSV text editor. Preserve all keys,
+arrays and true/false values. Use the matching example as your starting point.
+If JSON is unfamiliar, use the Add New Question modal to build these questions.
+
+Matrix: response_type = grid, response_config.type = dynamic_matrix_grid.
+columns is a list of unique key/label objects. rows is a list of unique key/label
+objects, each containing cells in the same column order. Every cell must have
+column_key. Cell types are static_text (with value), dropdown, or sata (with
+options). Each option needs unique value, label, boolean is_correct and points.
+Dropdowns require exactly one correct option. SATA cells need at least one.
+Correct options have positive points; incorrect options have zero points.
+At least one answer cell is required. Limit: 20 columns and 100 rows.
+
+Cloze: response_type = cloze, response_config.type = cloze_dropdown.
+Use placeholders such as {{blank_1}} in question. Set template equal to question.
+blanks is a list of unique key/label objects. Each key must match a placeholder.
+Each blank needs 2-8 options with unique value, label and boolean is_correct.
+Exactly one option per blank must be correct. Every placeholder needs a blank.
+
+Highlighting: response_type = highlight, response_config.type = highlight_text.
+segments is a list of at least two unique key/text/is_correct objects in display
+order. Use actual JSON booleans true and false. Mark at least one segment true.
+
+All answer keys use letters, digits and underscores, beginning with a letter.
+Every row is validated before saving any questions. One invalid row rejects
+the entire upload with its CSV record number. No partial import is performed.
+Limits: 5,000 questions and 10 MB per upload. Instructor uploads remain pending
+for approval. Successful AJAX uploads close the modal and refresh the lists.

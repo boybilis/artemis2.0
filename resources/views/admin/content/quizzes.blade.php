@@ -306,15 +306,23 @@
 
 <!-- ================= BULK MULTIPLE-CHOICE IMPORT ================= -->
 <div id="bulkQuestionModal" class="admin-modal">
-    <form method="POST" action="{{ route('admin.content.quizzes.bulk-import', ['course'=>$course->id]) }}" enctype="multipart/form-data" class="admin-modal-content" style="max-width:650px">
+    <form id="bulkQuestionForm" method="POST" action="{{ route('admin.content.quizzes.bulk-import', ['course'=>$course->id]) }}" enctype="multipart/form-data" class="admin-modal-content" style="max-width:650px">
         @csrf
         <input type="hidden" name="subject_id" value="{{ $managedSubject->id }}">
-        <div class="admin-modal-header"><div><h3 class="admin-modal-title">Bulk Upload Multiple-Choice Questions</h3><small class="muted">{{ $managedSubject->subject_code }} — {{ $managedSubject->title }}</small></div><button type="button" class="admin-modal-close" onclick="closeModal('bulkQuestionModal')">&times;</button></div>
+        <div class="admin-modal-header"><div><h3 class="admin-modal-title">Bulk Upload Questions</h3><small class="muted">{{ $managedSubject->subject_code }} — {{ $managedSubject->title }}</small></div><button type="button" class="admin-modal-close" onclick="closeModal('bulkQuestionModal')">&times;</button></div>
         <div class="admin-modal-body">
+            <div data-form-errors role="alert" hidden style="margin-bottom:1rem;padding:1rem;border:1px solid var(--wrong);border-radius:10px;color:var(--wrong);white-space:pre-line"></div>
+            <div class="field" style="margin-bottom:1rem"><label for="bulk_response_type">Response type</label><select id="bulk_response_type" name="response_type" required onchange="syncBulkResponseTemplate()">
+                <option value="single" data-template="{{ asset('templates/multiple-choice-questions-template.csv') }}">Multiple Choice (one correct answer)</option>
+                <option value="sata" data-template="{{ asset('templates/sata-questions-template.csv') }}">SATA (select all that apply)</option>
+                <option value="grid" data-template="{{ asset('templates/matrix-questions-template.csv') }}">Grid / Matrix</option>
+                <option value="cloze" data-template="{{ asset('templates/cloze-questions-template.csv') }}">Cloze / Inline Dropdown</option>
+                <option value="highlight" data-template="{{ asset('templates/highlighting-questions-template.csv') }}">Highlighting</option>
+            </select></div>
             <div class="field"><label for="bulk_question_type">Assessment type</label><select id="bulk_question_type" name="question_type" required onchange="syncBulkQuestionTarget()"><option value="pre_test">Pre-test</option><option value="subtopic_assessment">Practice Test</option><option value="post_test">Post-test</option></select></div>
             <div id="bulk_assessment_field" class="field" style="display:none;margin-top:1rem"><label for="bulk_subtopic_id">Assessment entry</label><select id="bulk_subtopic_id" name="subtopic_id"><option value="">-- Select an assessment entry --</option>@foreach($assessmentItems as $item)<option value="{{ $item->id }}" data-content-type="{{ $item->content_type }}">{{ $item->topic->title }} — {{ $item->title }}</option>@endforeach</select><small>Multiple matching entries exist. Select where these questions should be saved.</small></div>
             <div class="field" style="margin-top:1rem"><label for="bulk_csv_file">CSV file</label><input id="bulk_csv_file" name="csv_file" type="file" accept=".csv,text/csv" required><small>Maximum 5,000 questions or 10 MB per upload. Questions imported by instructors remain pending for admin approval.</small></div>
-            <div style="margin-top:1rem;padding:1rem;border:1px solid var(--border);border-radius:10px;background:rgba(47,103,143,.06)"><strong style="display:block;margin-bottom:.35rem">Use the Artemis template</strong><small class="muted" style="display:block;margin-bottom:.75rem">Correct answers use letters A–H. Required columns are question, option_a, option_b, and correct_answer.</small><a class="btn-ghost" href="{{ asset('templates/multiple-choice-questions-template.csv') }}" download><i data-lucide="download"></i> Download CSV Template</a></div>
+            <div style="margin-top:1rem;padding:1rem;border:1px solid var(--border);border-radius:10px;background:rgba(47,103,143,.06)"><strong style="display:block;margin-bottom:.35rem">Use the matching response-type template</strong><small id="bulk_template_help" class="muted" style="display:block;margin-bottom:.75rem">Correct answers use letters A–H. Required columns are question, option_a, option_b, and correct_answer. The entire file is validated before any questions are saved.</small><div style="display:flex;gap:.75rem;flex-wrap:wrap"><a id="bulk_template_download" class="btn-ghost" href="{{ asset('templates/multiple-choice-questions-template.csv') }}" download>Download CSV Template</a><a class="btn-ghost" href="{{ asset('templates/assessment-csv-guide.txt') }}" download>Download Format Guide</a></div></div>
         </div>
         <div class="admin-modal-footer"><button type="button" class="btn-ghost" onclick="closeModal('bulkQuestionModal')">Cancel</button><button type="submit" class="btn-primary"><i data-lucide="upload"></i> Import Questions</button></div>
     </form>
@@ -332,7 +340,7 @@
         </div>
         
         <div class="admin-modal-body">
-            <div id="questionFormErrors" role="alert" hidden style="margin-bottom:1rem;padding:1rem;border:1px solid var(--wrong);border-radius:10px;color:var(--wrong);white-space:pre-line"></div>
+            <div id="questionFormErrors" data-form-errors role="alert" hidden style="margin-bottom:1rem;padding:1rem;border:1px solid var(--wrong);border-radius:10px;color:var(--wrong);white-space:pre-line"></div>
             <div class="form-grid">
                 <div class="field full">
                     <label for="q_type">Assessment Type</label>
@@ -504,6 +512,7 @@
     }
 
     function openBulkQuestionModal() {
+        document.querySelector('#bulkQuestionForm [data-form-errors]').hidden = true;
         document.getElementById('bulk_question_type').value = 'pre_test';
         document.getElementById('bulk_subtopic_id').value = '';
         document.getElementById('bulk_csv_file').value = '';
@@ -1014,13 +1023,13 @@
     });
 
     // Run after response-type validation/serialization above, including image uploads.
-    document.getElementById('questionForm').addEventListener('submit', async event => {
+    document.querySelectorAll('#questionForm, #bulkQuestionForm').forEach(questionForm => questionForm.addEventListener('submit', async event => {
         if (event.defaultPrevented) return;
         event.preventDefault();
         const form = event.currentTarget;
         if (form.dataset.saving === 'true') return;
-        const button = document.getElementById('saveQuestionBtn');
-        const errors = document.getElementById('questionFormErrors');
+        const button = form.querySelector('button[type="submit"]');
+        const errors = form.querySelector('[data-form-errors]');
         const label = button.textContent;
         errors.hidden = true;
         form.dataset.saving = 'true';
@@ -1037,7 +1046,7 @@
             if (!response.ok || !result.success) {
                 throw new Error(Object.values(result.errors || {}).flat().join('\n') || result.message || 'Unable to save the question.');
             }
-            closeModal('questionModal');
+            closeModal(form.closest('.admin-modal').id);
             showAdminToast(result.message, 'success');
             if (document.querySelector('[data-ajax-table="assessment-sets-table"]')) {
                 await loadAdminTable('assessment-sets-table', window.location.href, false);
@@ -1052,6 +1061,21 @@
             button.disabled = false;
             button.textContent = label;
         }
-    });
+    }));
+
+    function syncBulkResponseTemplate() {
+        const select = document.getElementById('bulk_response_type');
+        document.getElementById('bulk_template_download').href = select.selectedOptions[0].dataset.template;
+        const help = {
+            single: 'Use option_a–option_h and one correct_answer letter, for example B.',
+            sata: 'Use option_a–option_h and at least two correct_answers letters separated by |, for example A|C.',
+            grid: 'Use the Matrix template. response_config contains JSON defining columns, rows, cells, choices and points.',
+            cloze: 'Use the Cloze template. question contains @{{blank_1}} placeholders; response_config contains the dropdown choices as JSON.',
+            highlight: 'Use the Highlighting template. response_config contains ordered text segments and true/false answer keys as JSON.'
+        };
+        document.getElementById('bulk_template_help').textContent = help[select.value] + ' The entire file is validated before saving. See the format guide for examples.';
+        document.getElementById('bulk_csv_file').value = '';
+        document.querySelector('#bulkQuestionForm [data-form-errors]').hidden = true;
+    }
 </script>
 @endsection

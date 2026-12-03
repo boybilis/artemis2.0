@@ -1,0 +1,2 @@
+response_type,question,response_config,category,rationale,maximum_points,scoring_method
+cloze,A triangle has {{blank_1}} sides.,"{""type"":""cloze_dropdown"",""template"":""A triangle has {{blank_1}} sides."",""blanks"":[{""key"":""blank_1"",""label"":""Number of sides"",""options"":[{""value"":""three"",""label"":""three"",""is_correct"":true},{""value"":""four"",""label"":""four"",""is_correct"":false}]}]}",general,A triangle has three sides.,1,all_or_nothing
