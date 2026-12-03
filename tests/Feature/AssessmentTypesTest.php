@@ -200,6 +200,28 @@ class AssessmentTypesTest extends TestCase
         ]);
     }
 
+    public function test_question_modal_can_create_and_edit_over_ajax_and_returns_validation_errors(): void
+    {
+        [$course, $topic] = $this->courseAndTopic();
+        $this->actingAs(User::factory()->create(['role' => 'admin', 'is_admin' => true]));
+        $url = "/admin/content/courses/{$course->id}/quizzes";
+        $data = [
+            'question_type' => 'quiz', 'response_type' => 'single',
+            'topic_id' => $topic->id, 'question' => 'AJAX question',
+            'options' => ['First', 'Second'], 'answer' => 0,
+        ];
+        $this->postJson($url, $data)->assertCreated()
+            ->assertJson(['success' => true, 'message' => 'Question created successfully.']);
+        $question = QuizQuestion::firstOrFail();
+        $this->assertSame('approved', $question->status);
+        $this->postJson($url.'/'.$question->id, array_replace($data, ['question' => 'Updated AJAX question']))
+            ->assertOk()->assertJson(['success' => true]);
+        $this->assertSame('Updated AJAX question', $question->refresh()->question);
+        $this->postJson($url, array_replace($data, ['question' => '']))
+            ->assertUnprocessable()->assertJsonValidationErrors('question');
+        $this->assertSame(1, QuizQuestion::count());
+    }
+
     public function test_instructor_can_create_an_image_question_with_additional_choices(): void
     {
         Storage::fake('public');

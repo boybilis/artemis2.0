@@ -332,6 +332,7 @@
         </div>
         
         <div class="admin-modal-body">
+            <div id="questionFormErrors" role="alert" hidden style="margin-bottom:1rem;padding:1rem;border:1px solid var(--wrong);border-radius:10px;color:var(--wrong);white-space:pre-line"></div>
             <div class="form-grid">
                 <div class="field full">
                     <label for="q_type">Assessment Type</label>
@@ -548,6 +549,7 @@
     });
 
     function resetQuestionForm() {
+        document.getElementById('questionFormErrors').hidden = true;
         document.getElementById('modalTitle').textContent = 'Add New Question';
         document.getElementById('q_type').value = 'quiz';
         document.getElementById('q_response_type').value = 'single';
@@ -731,6 +733,7 @@
     document.addEventListener('click', event => {
         const btn = event.target.closest('.edit-question-btn');
         if (!btn) return;
+        document.getElementById('questionFormErrors').hidden = true;
             const id = btn.dataset.id;
             const question = btn.dataset.question;
             const rationale = btn.dataset.rationale ? new TextDecoder().decode(Uint8Array.from(atob(btn.dataset.rationale), c => c.charCodeAt(0))) : '';
@@ -1008,6 +1011,47 @@
             else {if(!highlightPreviewConfirmed)throw new Error('Preview the Highlighting examinee view before saving.');document.getElementById('q_response_config').value=JSON.stringify(highlightCollect())}
         }
         catch (error) { event.preventDefault(); alert(error.message); }
+    });
+
+    // Run after response-type validation/serialization above, including image uploads.
+    document.getElementById('questionForm').addEventListener('submit', async event => {
+        if (event.defaultPrevented) return;
+        event.preventDefault();
+        const form = event.currentTarget;
+        if (form.dataset.saving === 'true') return;
+        const button = document.getElementById('saveQuestionBtn');
+        const errors = document.getElementById('questionFormErrors');
+        const label = button.textContent;
+        errors.hidden = true;
+        form.dataset.saving = 'true';
+        button.disabled = true;
+        button.textContent = 'Saving…';
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST', body: new FormData(form), credentials: 'same-origin',
+                headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}
+            });
+            let result;
+            try { result = await response.json(); }
+            catch (_) { throw new Error('Unable to confirm the save. Please check your connection and session before trying again.'); }
+            if (!response.ok || !result.success) {
+                throw new Error(Object.values(result.errors || {}).flat().join('\n') || result.message || 'Unable to save the question.');
+            }
+            closeModal('questionModal');
+            showAdminToast(result.message, 'success');
+            if (document.querySelector('[data-ajax-table="assessment-sets-table"]')) {
+                await loadAdminTable('assessment-sets-table', window.location.href, false);
+            }
+            await loadAdminTable('question-bank-table', window.location.href, false);
+        } catch (error) {
+            errors.textContent = error.message || 'Unable to save the question. Please try again.';
+            errors.hidden = false;
+            errors.scrollIntoView({block: 'nearest'});
+        } finally {
+            form.dataset.saving = 'false';
+            button.disabled = false;
+            button.textContent = label;
+        }
     });
 </script>
 @endsection

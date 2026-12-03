@@ -1813,6 +1813,9 @@ class AdminController extends Controller
             'ip_address' => $request->ip()
         ]);
 
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => 'Question created successfully.'], 201);
+        }
         return back()->with('success', 'Question created successfully.');
     }
 
@@ -1931,6 +1934,9 @@ class AdminController extends Controller
             'ip_address' => $request->ip()
         ]);
 
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => 'Question updated successfully.']);
+        }
         return back()->with('success', 'Question updated successfully.');
     }
 
