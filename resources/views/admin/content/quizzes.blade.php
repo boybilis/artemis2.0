@@ -433,15 +433,6 @@
                     <div id="highlight_preview" class="matrix-preview-panel" style="display:none"></div>
                 </div>
 
-                <div class="field full">
-                    <label for="q_rationale">Question Rationale</label>
-                    <textarea id="q_rationale" name="rationale" maxlength="5000" placeholder="Explain why the correct answer is correct and why the alternatives are not appropriate." style="width:100%;min-height:110px"></textarea>
-                    <small style="display:block;margin-top:.4rem;color:var(--text-muted)">Shown during answer review for every question type.</small>
-                    <label for="q_rationale_video" style="margin-top:1rem">Rationale video (YouTube, optional)</label>
-                    <input id="q_rationale_video" name="rationale_video_url" type="url" maxlength="2048" placeholder="https://www.youtube.com/watch?v=...">
-                    <small style="display:block;margin-top:.4rem;color:var(--text-muted)">Displayed as an embedded player during answer review. Use a video that allows embedding.</small>
-                </div>
-
                 <div class="field">
                     <label for="q_image">Reference Image (optional)</label>
                     <input type="file" id="q_image" name="question_image" accept="image/jpeg,image/png,image/webp,image/gif">
@@ -464,6 +455,14 @@
                     <div id="q_options_builder" style="display:grid; gap:0.75rem;"></div>
                     <button type="button" class="btn-ghost" id="add_option_btn" onclick="addQuestionOption()" style="margin-top:0.75rem;">+ Add choice</button>
                     <small style="display:block; margin-top:0.5rem; color:var(--text-muted);">Minimum 2, maximum 8 choices.</small>
+                </div>
+                <div class="field full">
+                    <label for="q_rationale">Question Rationale</label>
+                    <textarea id="q_rationale" name="rationale" maxlength="5000" placeholder="Explain why the correct answer is correct and why the alternatives are not appropriate." style="width:100%;min-height:110px"></textarea>
+                    <small style="display:block;margin-top:.4rem;color:var(--text-muted)">Shown during answer review for every question type.</small>
+                    <label for="q_rationale_video" style="margin-top:1rem">Rationale video (YouTube, optional)</label>
+                    <input id="q_rationale_video" name="rationale_video_url" type="url" maxlength="2048" placeholder="https://www.youtube.com/watch?v=...">
+                    <small style="display:block;margin-top:.4rem;color:var(--text-muted)">Displayed as an embedded player during answer review. Use a video that allows embedding.</small>
                 </div>
             </div>
         </div>
