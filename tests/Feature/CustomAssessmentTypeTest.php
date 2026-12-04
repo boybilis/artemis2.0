@@ -168,4 +168,50 @@ class CustomAssessmentTypeTest extends TestCase
         $this->assertSame($subject->id, $question->topic->subject_id);
         $this->assertSame('post_test', $question->subtopic->content_type);
     }
+
+    public function test_custom_content_uses_the_subject_bank_and_keeps_other_subjects_out(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'is_admin' => true]);
+        $this->actingAs($admin);
+        $type = CustomAssessmentType::create(['name' => 'Diagnostic', 'slug' => 'diagnostic']);
+        $otherType = CustomAssessmentType::create(['name' => 'Mastery', 'slug' => 'mastery']);
+        $course = Course::create(['title' => 'Course', 'approval_status' => 'approved', 'is_published' => true]);
+        [$subject, $topic] = $this->subject($course, 'CONTENT');
+        [$otherSubject, $otherTopic] = $this->subject($course, 'OTHER-CONTENT');
+        $data = ['question_type' => 'custom:'.$type->id, 'subject_id' => $subject->id, 'response_type' => 'single', 'question' => 'Own bank question', 'options' => ['A', 'B'], 'answer' => 0];
+        $this->postJson(route('admin.content.quizzes.store', $course), $data)->assertCreated();
+        $ownQuestion = QuizQuestion::first();
+        $this->postJson(route('admin.content.quizzes.store', $course), array_replace($data, ['subject_id' => $otherSubject->id, 'question' => 'Other subject question']))->assertCreated();
+        $this->postJson(route('admin.content.quizzes.store', $course), array_replace($data, ['question_type' => 'custom:'.$otherType->id, 'question' => 'Other type question']))->assertCreated();
+        $url = route('admin.content.subtopics.store', $course);
+        $content = ['topic_id' => $topic->id, 'content_type' => 'custom:'.$type->id, 'instructions' => 'Answer all questions.', 'maximum_attempts' => 2];
+        $this->postJson($url, $content)->assertOk();
+        $entry = Subtopic::where('topic_id', $topic->id)->firstOrFail();
+        $this->assertSame($type->id, $entry->custom_assessment_type_id);
+        $this->assertSame('Diagnostic', $entry->title);
+        $this->assertSame('practice_test', $entry->content_type);
+        $this->assertSame(0, $entry->questions()->count());
+        $this->assertSame([$ownQuestion->id], $entry->questionBank()->pluck('id')->all());
+        $this->postJson($url, $content)->assertUnprocessable()->assertJsonValidationErrors('content_type');
+        $updateUrl = route('admin.content.subtopics.update', [$course->id, $entry->id]);
+        $this->postJson($updateUrl, array_replace($content, ['maximum_attempts' => 3]))->assertOk();
+        $this->assertSame(3, (int) $entry->refresh()->maximum_attempts);
+        $this->postJson($updateUrl, array_replace($content, ['content_type' => 'custom:'.$otherType->id]))->assertUnprocessable();
+        $this->assertSame($type->id, $entry->refresh()->custom_assessment_type_id);
+        $this->postJson($url, array_replace($content, ['topic_id' => $otherTopic->id, 'content_type' => 'custom:999999']))->assertUnprocessable();
+        $this->get(route('admin.content.topics', ['course' => $course->id, 'subject_id' => $subject->id]))->assertOk()
+            ->assertSee('value="custom:'.$type->id.'"', false)->assertSee('data-custom-type-id="'.$type->id.'"', false);
+        $this->getJson(route('admin.content.subtopics.preview.questions', [$course->id, $entry->id]))->assertOk()
+            ->assertJsonCount(1, 'questions')->assertJsonPath('questions.0.id', $ownQuestion->id);
+        $this->get(route('admin.content.quizzes', ['course' => $course->id, 'subject_id' => $subject->id]))->assertOk()
+            ->assertViewHas('assessmentSets', fn ($sets) => (int) $sets->getCollection()->firstWhere('id', $entry->id)->question_count === 1);
+        $learner = User::factory()->create();
+        $batch = CourseBatch::create(['course_id' => $course->id, 'name' => 'Content Batch', 'code' => 'CONTENT-B1', 'status' => 'open']);
+        CourseEnrollment::create(['user_id' => $learner->id, 'batch_id' => $batch->id, 'status' => 'active', 'enrolled_at' => now(), 'expires_at' => now()->addMonth()]);
+        DB::table('subject_policy_acceptances')->insert(['user_id' => $learner->id, 'subject_id' => $subject->id, 'accepted_at' => now()]);
+        $this->actingAs($learner)->getJson("/api/courses/{$course->id}/subtopics/{$entry->id}/assessment/questions")
+            ->assertOk()->assertJsonCount(1, 'questions')->assertJsonPath('questions.0.id', $ownQuestion->id)->assertJsonPath('title', 'Diagnostic');
+        $this->postJson("/api/courses/{$course->id}/subtopics/{$entry->id}/assessment/submit", ['answers' => [0]])->assertOk()->assertJsonPath('passed', true);
+        $this->assertSame(1, QuizAttempt::where('subtopic_id', $entry->id)->count());
+    }
 }

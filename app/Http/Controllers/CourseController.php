@@ -251,7 +251,7 @@ class CourseController extends Controller
                     'latestScore'           => $latestAttempt ? (float) ($latestAttempt->points_earned ?? $latestAttempt->score) : null,
                     'latestTotal'           => $latestAttempt ? (float) ($latestAttempt->points_possible ?? $latestAttempt->total) : null,
                     'latestPassed'          => $latestAttempt?->passed,
-                    'questionCount'         => $sub->questions()->where('status', 'approved')->count(),
+                    'questionCount'         => $sub->questionBank()->where('status', 'approved')->count(),
                     'timeLimitMinutes'      => $sub->assessment_time_limit_minutes ? (int) $sub->assessment_time_limit_minutes : null,
                 ];
             });

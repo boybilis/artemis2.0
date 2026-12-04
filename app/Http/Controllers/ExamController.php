@@ -177,7 +177,7 @@ class ExamController extends Controller
     private function previewAssessment(int $course, \App\Models\Subtopic $subtopic)
     {
         abort_unless((int) $subtopic->topic?->course_id === $course && in_array($subtopic->content_type, ['pre_test', 'post_test', 'practice_test', 'mock_exam'], true), 404);
-        return $subtopic->questions()->whereIn('question_type', ['subtopic_assessment', $subtopic->content_type])->where('status', 'approved');
+        return $subtopic->questionBank()->whereIn('question_type', ['subtopic_assessment', $subtopic->content_type])->where('status', 'approved');
     }
 
     public function previewSubtopicQuestions(int $course, \App\Models\Subtopic $subtopic)
@@ -223,7 +223,7 @@ class ExamController extends Controller
         if ($limit !== null && $used >= $limit) return response()->json(['success' => false, 'message' => 'You have used all allowed attempts for this assessment.'], 422);
         // Generate a fresh database-randomized order for every new attempt, then
         // keep that exact order in the session for reliable scoring and review.
-        $questionQuery = $item->questions()
+        $questionQuery = $item->questionBank()
             ->whereIn('question_type', ['subtopic_assessment', $item->content_type])
             ->where('status', 'approved');
         $questions = app(AssessmentQuestionSelector::class)->select($questionQuery, $item->assessment_question_count);

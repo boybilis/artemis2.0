@@ -44,6 +44,16 @@ class Subtopic extends Model
         return $this->hasMany(QuizQuestion::class);
     }
 
+    public function questionBank()
+    {
+        if (!$this->custom_assessment_type_id) return $this->questions();
+        $topic = $this->topic;
+        if (!$topic?->subject_id) return QuizQuestion::query()->whereRaw('1 = 0');
+        return QuizQuestion::where('course_id', $topic->course_id)
+            ->whereHas('topic', fn ($query) => $query->where('subject_id', $topic->subject_id)->where('course_id', $topic->course_id))
+            ->whereHas('subtopic', fn ($query) => $query->where('custom_assessment_type_id', $this->custom_assessment_type_id));
+    }
+
     public function attempts()
     {
         return $this->hasMany(QuizAttempt::class);

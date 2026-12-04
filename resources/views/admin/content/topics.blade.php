@@ -276,7 +276,7 @@
                                     <strong>{{ $sub->sort_order }}. {{ $sub->title }}</strong>
                                     <div class="subtopic-badges" style="margin-top: 0.3rem;">
                                         @if(!in_array($sub->content_type, ['subtopic', 'zoom_link']))
-                                            <span class="status info">{{ str($sub->content_type)->replace('_', ' ')->title() }} · {{ $sub->questions()->count() }} questions</span>
+                                            <span class="status info">{{ $sub->custom_assessment_type_id ? $customAssessmentTypes->firstWhere('id', $sub->custom_assessment_type_id)?->name : str($sub->content_type)->replace('_', ' ')->title() }} · {{ $sub->questionBank()->count() }} questions</span>
                                         @elseif($sub->content_type === 'zoom_link')
                                             <span class="status info">Zoom Session · {{ $sub->zoom_starts_at?->format('M d, Y h:i A') }}</span>
                                         @endif
@@ -308,6 +308,7 @@
                                     <button type="button" class="subtopic-action-icon edit-subtopic-btn" aria-label="Edit subtopic" title="Edit subtopic"
                                         data-id="{{ $sub->id }}"
                                         data-content-type="{{ $sub->content_type }}"
+                                        data-custom-type-id="{{ $sub->custom_assessment_type_id }}"
                                         data-title="{{ $sub->title }}"
                                         data-instructions="{{ $sub->instructions }}"
                                         data-zoom-url="{{ $sub->zoom_url }}"
@@ -467,6 +468,7 @@
                         <option value="post_test">Post-test</option>
                         <option value="practice_test">Practice Test</option>
                         <option value="mock_exam">Mock Exam</option>
+                        @foreach($customAssessmentTypes as $customType)<option value="custom:{{ $customType->id }}">{{ $customType->name }}</option>@endforeach
                     </select></span>
                 </div>
                 <div id="add_sub_assessment_fields" style="display:none">
@@ -534,7 +536,7 @@
         </div>
         <div class="admin-modal-body">
             <div class="form-grid" style="grid-template-columns: 1fr;">
-                <div class="field"><label for="edit_sub_type">Content type</label><span class="subtopic-type-select"><select id="edit_sub_type" name="content_type" required onchange="syncSubtopicFields('edit')"><option value="text">Text Content</option><option value="video">Videos</option><option value="reading">Readings/Handouts</option><option value="subtopic" hidden>Legacy Subtopic</option><option value="zoom_link">Zoom Link</option><option value="pre_test">Pre-test</option><option value="post_test">Post-test</option><option value="practice_test">Practice Test</option><option value="mock_exam">Mock Exam</option></select></span></div>
+                <div class="field"><label for="edit_sub_type">Content type</label><span class="subtopic-type-select"><select id="edit_sub_type" name="content_type" required onchange="syncSubtopicFields('edit')"><option value="text">Text Content</option><option value="video">Videos</option><option value="reading">Readings/Handouts</option><option value="subtopic" hidden>Legacy Subtopic</option><option value="zoom_link">Zoom Link</option><option value="pre_test">Pre-test</option><option value="post_test">Post-test</option><option value="practice_test">Practice Test</option><option value="mock_exam">Mock Exam</option>@foreach($customAssessmentTypes as $customType)<option value="custom:{{ $customType->id }}">{{ $customType->name }}</option>@endforeach</select></span></div>
                 <div id="edit_sub_assessment_fields" style="display:none">
                     <div class="field"><label for="edit_sub_instructions">Assessment instructions</label><textarea id="edit_sub_instructions" name="instructions" rows="5"></textarea></div>
                     <div class="field" id="edit_sub_attempts_field" style="display:none;margin-top:1rem"><label id="edit_sub_attempts_label" for="edit_sub_max_attempts">Maximum allowed tries</label><select id="edit_sub_max_attempts" name="maximum_attempts"><option value="">Unlimited</option>@foreach([1,2,3,4,5] as $attempt)<option value="{{ $attempt }}">{{ $attempt }}</option>@endforeach</select></div>
@@ -649,7 +651,7 @@
             const videoFile = btn.dataset.videoFile;
             const doc   = btn.dataset.doc;
             const sort  = btn.dataset.sort;
-            const storedType = btn.dataset.contentType || 'subtopic';
+            const storedType = btn.dataset.customTypeId ? 'custom:' + btn.dataset.customTypeId : (btn.dataset.contentType || 'subtopic');
             const type = storedType !== 'subtopic' ? storedType
                 : btn.dataset.instructions ? 'text'
                 : (video || videoFile) && !doc ? 'video'
@@ -699,7 +701,7 @@
         lessonFields.style.display = isLesson ? '' : 'none';
         zoomFields.style.display = isZoom ? '' : 'none';
         assessmentFields.style.display = (!isLesson && !isZoom) ? '' : 'none';
-        const allowsAttemptSelection = ['post_test', 'practice_test', 'mock_exam'].includes(type);
+        const allowsAttemptSelection = type.startsWith('custom:') || ['post_test', 'practice_test', 'mock_exam'].includes(type);
         attemptsField.style.display = allowsAttemptSelection ? 'block' : 'none';
         attemptsSelect.disabled = !allowsAttemptSelection;
         if (attemptsLabel) attemptsLabel.textContent = type === 'post_test' ? 'Maximum allowed Post-test tries' : 'Maximum allowed tries';

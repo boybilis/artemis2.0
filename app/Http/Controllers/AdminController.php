@@ -1028,6 +1028,7 @@ class AdminController extends Controller
 
     public function contentTopics(Request $request, $course_id)
     {
+        $customAssessmentTypes = \App\Models\CustomAssessmentType::orderBy('name')->get();
         $course = Course::findOrFail($course_id);
         if (! $request->filled('subject_id')) {
             return redirect()->route('admin.content.subjects', $course->id)
@@ -1045,7 +1046,7 @@ class AdminController extends Controller
             ->where('subject_id', '!=', $managedSubject->id)
             ->whereNotNull('subject_id')
             ->orderBy('subject_id')->orderBy('sort_order')->orderBy('title')->get();
-        return view('admin.content.topics', compact('topics', 'subjects', 'course', 'managedSubject', 'importableTopics'));
+        return view('admin.content.topics', compact('topics', 'subjects', 'course', 'managedSubject', 'importableTopics', 'customAssessmentTypes'));
     }
 
     public function contentSubjects(Request $request, $course_id)
@@ -1270,6 +1271,11 @@ class AdminController extends Controller
         }
         $assessmentSets = $assessmentSetQuery->orderBy('sort_group')->orderBy('sort_value')
             ->paginate(6, ['*'], 'sets_page')->withQueryString();
+        $customEntries = Subtopic::whereIn('id', $assessmentSets->getCollection()->where('scope', 'subtopic')->pluck('id'))
+            ->whereNotNull('custom_assessment_type_id')->with('topic')->get()->keyBy('id');
+        foreach ($assessmentSets as $set) {
+            if ($set->scope === 'subtopic' && $customEntries->has($set->id)) $set->question_count = $customEntries->get($set->id)->questionBank()->count();
+        }
         $pendingQuestionsCount = QuizQuestion::where('course_id', $course->id)
             ->whereHas('topic', fn ($query) => $query->where('subject_id', $managedSubject->id))
             ->where('status', 'pending')->count();
@@ -1452,6 +1458,27 @@ class AdminController extends Controller
 
 
     // ─── SUBTOPIC CRUD ───────────────────────────────────────────
+    private function normalizeCustomContentType(Request $request, ?Subtopic $existing = null): ?\App\Models\CustomAssessmentType
+    {
+        $value = (string) $request->input('content_type');
+        $type = null;
+        if (str_starts_with($value, 'custom:')) {
+            $type = preg_match('/^custom:([1-9][0-9]*)$/', $value, $matches) ? \App\Models\CustomAssessmentType::find($matches[1]) : null;
+            if (!$type) throw \Illuminate\Validation\ValidationException::withMessages(['content_type' => 'Select an existing custom assessment type.']);
+            $request->merge(['content_type' => 'practice_test']);
+        } elseif ($existing?->custom_assessment_type_id && $value === 'practice_test') {
+            $type = \App\Models\CustomAssessmentType::findOrFail($existing->custom_assessment_type_id);
+        }
+        if ($existing && (int) $existing->custom_assessment_type_id !== (int) $type?->id && ($existing->questions()->exists() || $existing->attempts()->exists() || $existing->custom_assessment_type_id)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['content_type' => 'Create a separate content item to change the assessment type without changing existing question banks or results.']);
+        }
+        if ($existing && $type) {
+            if (!$existing->topic?->subject_id) throw \Illuminate\Validation\ValidationException::withMessages(['content_type' => 'Custom assessments must belong to a subject.']);
+            if (Subtopic::where('topic_id', $existing->topic_id)->where('custom_assessment_type_id', $type->id)->where('id', '!=', $existing->id)->exists()) throw \Illuminate\Validation\ValidationException::withMessages(['content_type' => 'This topic already contains that custom assessment.']);
+        }
+        return $type;
+    }
+
     private function normalizeSubtopicFormat(Request $request, ?Subtopic $existing = null): ?string
     {
         $format = $request->input('content_type');
@@ -1476,6 +1503,7 @@ class AdminController extends Controller
     public function storeSubtopic(Request $request, $course_id)
     {
         $course = Course::findOrFail($course_id);
+        $customType = $this->normalizeCustomContentType($request);
         $format = $this->normalizeSubtopicFormat($request);
         $request->validate([
             'topic_id'    => ['required', \Illuminate\Validation\Rule::exists('topics', 'id')->where('course_id', $course->id)],
@@ -1495,13 +1523,19 @@ class AdminController extends Controller
 
         $status = (Auth::user()->hasAdminAccess()) ? 'approved' : 'pending';
         $maxOrder = Subtopic::where('topic_id', $request->input('topic_id'))->max('sort_order') ?? 0;
+        if ($customType) {
+            $topic = Topic::findOrFail($request->integer('topic_id'));
+            if (!$topic->subject_id) throw \Illuminate\Validation\ValidationException::withMessages(['topic_id' => 'Custom assessments must be added under a subject.']);
+            if (Subtopic::where('topic_id', $topic->id)->where('custom_assessment_type_id', $customType->id)->exists()) throw \Illuminate\Validation\ValidationException::withMessages(['content_type' => 'This topic already contains that custom assessment. Edit the existing item instead.']);
+        }
 
         $contentType = $request->input('content_type');
         $assessmentTitles = ['pre_test' => 'Pre-test', 'post_test' => 'Post-test', 'practice_test' => 'Practice Test', 'mock_exam' => 'Mock Exam'];
         $data = [
             'topic_id'   => $request->input('topic_id'),
+            'custom_assessment_type_id' => $customType?->id,
             'content_type' => $contentType,
-            'title'      => in_array($contentType, ['subtopic', 'zoom_link'], true) ? $request->input('title') : $assessmentTitles[$contentType],
+            'title'      => $customType?->name ?? (in_array($contentType, ['subtopic', 'zoom_link'], true) ? $request->input('title') : $assessmentTitles[$contentType]),
             'instructions' => $format === 'text' ? $request->input('text_body') : ($contentType === 'subtopic' ? null : $request->input('instructions')),
             'maximum_attempts' => $contentType === 'pre_test' ? 1 : (in_array($contentType, ['post_test', 'practice_test', 'mock_exam'], true) ? $request->input('maximum_attempts') : null),
             'video_url'  => $contentType === 'subtopic' ? $request->input('video_url') : null,
@@ -1544,6 +1578,7 @@ class AdminController extends Controller
     {
         $course = Course::findOrFail($course_id);
         $sub = Subtopic::whereHas('topic', fn ($query) => $query->where('course_id', $course->id))->findOrFail($id);
+        $customType = $this->normalizeCustomContentType($request, $sub);
         if ($sub->custom_assessment_type_id && $request->input('content_type') !== 'practice_test') {
             throw \Illuminate\Validation\ValidationException::withMessages(['content_type' => 'A custom assessment must remain an assessment. Create a separate item for other content.']);
         }
@@ -1568,7 +1603,8 @@ class AdminController extends Controller
         $assessmentTitles = ['pre_test' => 'Pre-test', 'post_test' => 'Post-test', 'practice_test' => 'Practice Test', 'mock_exam' => 'Mock Exam'];
         $data = [
             'content_type' => $contentType,
-            'title'      => $sub->custom_assessment_type_id ? \App\Models\CustomAssessmentType::findOrFail($sub->custom_assessment_type_id)->name : (in_array($contentType, ['subtopic', 'zoom_link'], true) ? $request->input('title') : $assessmentTitles[$contentType]),
+            'custom_assessment_type_id' => $customType?->id,
+            'title'      => $customType?->name ?? (in_array($contentType, ['subtopic', 'zoom_link'], true) ? $request->input('title') : $assessmentTitles[$contentType]),
             'instructions' => $format === 'text' ? $request->input('text_body') : ($contentType === 'subtopic' ? null : $request->input('instructions')),
             'maximum_attempts' => $contentType === 'pre_test' ? 1 : (in_array($contentType, ['post_test', 'practice_test', 'mock_exam'], true) ? $request->input('maximum_attempts') : null),
             'video_url'  => $contentType === 'subtopic' ? $request->input('video_url') : null,
