@@ -128,6 +128,7 @@ class AssessmentTypesTest extends TestCase
             'question_type' => 'quiz',
             'response_type' => 'sata',
             'question' => 'Select valid CSS selectors.',
+            'rationale_video_url' => 'https://youtu.be/M7lc1UVf-VE',
             'options' => ['.card', 'color:', '#header', 'font-size:'],
             'answer' => 0,
             'correct_answers' => [0, 2],
@@ -143,7 +144,8 @@ class AssessmentTypesTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('passed', true)
-            ->assertJsonPath('score', 1);
+            ->assertJsonPath('score', 1)
+            ->assertJsonPath('questions.0.rationaleVideoUrl', 'https://youtu.be/M7lc1UVf-VE');
 
         $this->assertDatabaseHas('user_progress', [
             'user_id' => $user->id,
@@ -210,18 +212,24 @@ class AssessmentTypesTest extends TestCase
             'topic_id' => $topic->id, 'question' => 'AJAX question',
             'options' => ['First', 'Second'], 'answer' => 0,
             'image_position' => 'after',
+            'rationale_video_url' => 'https://youtu.be/M7lc1UVf-VE',
         ];
         $this->postJson($url, $data)->assertCreated()
             ->assertJson(['success' => true, 'message' => 'Question created successfully.']);
         $question = QuizQuestion::firstOrFail();
         $this->assertSame('approved', $question->status);
         $this->assertSame('after', $question->image_position);
+        $this->assertSame('https://youtu.be/M7lc1UVf-VE', $question->rationale_video_url);
         $this->postJson($url.'/'.$question->id, array_replace($data, ['question' => 'Updated AJAX question']))
             ->assertOk()->assertJson(['success' => true]);
         $this->assertSame('Updated AJAX question', $question->refresh()->question);
         $this->postJson($url.'/'.$question->id, array_replace($data, ['image_position' => 'before']))
             ->assertOk();
         $this->assertSame('before', $question->refresh()->image_position);
+        $this->postJson($url.'/'.$question->id, array_replace($data, ['rationale_video_url' => '']))->assertOk();
+        $this->assertNull($question->refresh()->rationale_video_url);
+        $this->postJson($url, array_replace($data, ['rationale_video_url' => 'https://example.com/video']))
+            ->assertUnprocessable()->assertJsonValidationErrors('rationale_video_url');
         $this->postJson($url, array_replace($data, ['image_position' => 'invalid']))
             ->assertUnprocessable()->assertJsonValidationErrors('image_position');
         $this->postJson($url, array_replace($data, ['question' => '']))

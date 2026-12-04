@@ -144,10 +144,17 @@ function showToast(msg, type = 'error') {
 const $ = id => document.getElementById(id);
 
 function showScreen(id) {
+    document.querySelectorAll('.rationale-video-player iframe').forEach(frame => {
+        if (frame.src) frame.dataset.rationaleSrc = frame.src;
+        frame.removeAttribute('src');
+    });
     window.updateLearnerVideoWatermark?.();
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     const el = $(id);
-    if (el) el.classList.add('active');
+    if (el) {
+        el.classList.add('active');
+        el.querySelectorAll('.rationale-video-player iframe[data-rationale-src]').forEach(frame => { frame.src = frame.dataset.rationaleSrc; });
+    }
     window.scrollTo(0, 0);
 }
 
@@ -168,6 +175,7 @@ function openModal(id) {
 
 function closeModal() {
     if (!overlay) return;
+    document.querySelectorAll('#modal-assessment-rationale .rationale-video-player iframe').forEach(frame => frame.removeAttribute('src'));
     overlay.classList.add('hidden');
     MODALS.forEach(m => {
         const el = $(m);
@@ -3527,8 +3535,8 @@ if (previousQBtn) {
 }
 function revealQuestionRationale(question) {
     const box = $('question-rationale');
-    if (!box || !question?.rationale || state.examType !== 'quiz') return false;
-    box.innerHTML = `<strong>Rationale</strong><p>${String(question.rationale).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]))}</p>`;
+    if (!box || (!question?.rationale && !question?.rationaleVideoUrl) || state.examType !== 'quiz') return false;
+    box.innerHTML = `<strong>Rationale</strong><p>${String(question.rationale || '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]))}</p>${rationaleVideoHtml(question.rationaleVideoUrl)}`;
     box.style.display = 'block';
     return true;
 }
@@ -3762,7 +3770,7 @@ function renderAssessmentSummaryQuestion(index) {
         ${item.imageUrl && item.imagePosition === 'after' ? `<img class="assessment-summary-detail-image" src="${escapeHtml(item.imageUrl)}" alt="Question reference">` : ''}
         <div class="assessment-summary-answer-card ${item.correct ? 'answer-correct' : 'answer-wrong'}"><span>Your answer</span><p>${escapeHtml(item.learnerAnswer || 'No answer')}</p></div>
         <div class="assessment-summary-answer-card answer-correct"><span>Correct answer</span><p>${escapeHtml(item.correctAnswer || '')}</p></div>
-        <div class="assessment-summary-rationale-card"><span>Rationale</span><p>${escapeHtml(item.rationale || 'No rationale was provided.')}</p>${item.rationaleImageUrl ? `<img class="assessment-summary-rationale-image" src="${escapeHtml(item.rationaleImageUrl)}" alt="Rationale reference">` : ''}${item.rationaleVideoUrl ? `<a class="assessment-summary-rationale-video" href="${escapeHtml(item.rationaleVideoUrl)}" target="_blank" rel="noopener noreferrer"><i data-lucide="play-circle"></i> Watch rationale video</a>` : ''}</div>`;
+        <div class="assessment-summary-rationale-card"><span>Rationale</span><p>${escapeHtml(item.rationale || 'No rationale was provided.')}</p>${item.rationaleImageUrl ? `<img class="assessment-summary-rationale-image" src="${escapeHtml(item.rationaleImageUrl)}" alt="Rationale reference">` : ''}${rationaleVideoHtml(item.rationaleVideoUrl) || (item.rationaleVideoUrl ? `<a class="assessment-summary-rationale-video" href="${escapeHtml(item.rationaleVideoUrl)}" target="_blank" rel="noopener noreferrer">Watch rationale video</a>` : '')}</div>`;
     detail.scrollTop = 0;
     if (window.lucide) lucide.createIcons({root: detail});
 }

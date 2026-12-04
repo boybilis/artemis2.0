@@ -1679,6 +1679,9 @@ class AdminController extends Controller
             'subtopic_id' => 'nullable|integer|exists:subtopics,id',
             'question' => 'required|string|max:2000',
             'rationale' => 'nullable|string|max:5000',
+            'rationale_video_url' => ['nullable', 'string', 'max:2048', function ($attribute, $value, $fail) {
+                if (!\App\Services\YouTubeVideo::embedUrl($value)) $fail('Enter a valid HTTPS YouTube video URL (watch, share, shorts, live, or embed link).');
+            }],
             'options' => 'nullable|array|max:8',
             'options.*' => 'nullable|string|max:255',
             'answer' => 'nullable|integer|min:0',
@@ -1749,7 +1752,7 @@ class AdminController extends Controller
                 'topic_id' => $data['topic_id'] ?? null, 'subtopic_id' => $data['subtopic_id'] ?? null, 'course_id' => $courseId,
                 'question_type' => $data['question_type'], 'response_type' => $data['response_type'], 'category' => $data['category'],
                 'question' => $data['question'], 'rationale' => $data['rationale'] ?? null, 'options' => [], 'answer' => 0, 'correct_answers' => [],
-                ...array_intersect_key($data, ['image_position' => true]),
+                ...array_intersect_key($data, ['image_position' => true, 'rationale_video_url' => true]),
                 'response_config' => $config, 'maximum_points' => $data['maximum_points'] ?? ($config['maximum_points'] ?? 1),
                 'scoring_method' => $data['scoring_method'] ?? 'all_or_nothing',
             ];
@@ -1790,7 +1793,7 @@ class AdminController extends Controller
             'answer' => $answers[0],
             'correct_answers' => $answers,
             'response_config' => null,
-            ...array_intersect_key($data, ['image_position' => true]),
+            ...array_intersect_key($data, ['image_position' => true, 'rationale_video_url' => true]),
             'maximum_points' => $data['maximum_points'] ?? 1,
             'scoring_method' => $data['scoring_method'] ?? 'all_or_nothing',
         ];

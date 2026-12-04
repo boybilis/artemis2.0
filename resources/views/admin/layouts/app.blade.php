@@ -355,6 +355,7 @@
         </div>
     </div>
 
+    <script src="{{ asset('youtube-rationale.js') }}?v=1"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <script>
         function showAdminAlert(message, title = 'Notice') {

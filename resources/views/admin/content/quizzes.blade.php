@@ -193,6 +193,7 @@
                                         data-image-url="{{ $question->imageUrl() }}"
                                         data-image-position="{{ $question->image_position ?? 'before' }}"
                                         data-rationale="{{ base64_encode($question->rationale ?? '') }}"
+                                        data-rationale-video="{{ $question->rationale_video_url }}"
                                         aria-label="Preview question" title="Preview question"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
                                 @if($question->status === 'pending' && $isAdmin)
                                 <form data-content-approval action="{{ route('admin.content.quizzes.approve', ['course' => $course->id, 'quiz' => $question->id]) }}" method="POST" style="margin:0;">
@@ -206,6 +207,7 @@
                                             data-id="{{ $question->id }}"
                                             data-question="{{ $question->question }}"
                                             data-rationale="{{ base64_encode($question->rationale ?? '') }}"
+                                            data-rationale-video="{{ $question->rationale_video_url }}"
                                             data-question-type="{{ $question->question_type }}"
                                             data-response-type="{{ $question->response_type }}"
                                             data-response-config="{{ base64_encode(json_encode($question->response_config)) }}"
@@ -445,6 +447,9 @@
                     <label for="q_rationale">Question Rationale</label>
                     <textarea id="q_rationale" name="rationale" maxlength="5000" placeholder="Explain why the correct answer is correct and why the alternatives are not appropriate." style="width:100%;min-height:110px"></textarea>
                     <small style="display:block;margin-top:.4rem;color:var(--text-muted)">Shown during answer review for every question type.</small>
+                    <label for="q_rationale_video" style="margin-top:1rem">Rationale video (YouTube, optional)</label>
+                    <input id="q_rationale_video" name="rationale_video_url" type="url" maxlength="2048" placeholder="https://www.youtube.com/watch?v=...">
+                    <small style="display:block;margin-top:.4rem;color:var(--text-muted)">Displayed as an embedded player during answer review. Use a video that allows embedding.</small>
                 </div>
 
                 <div class="field">
@@ -518,6 +523,7 @@
     }
     
     function closeModal(id) {
+        if (id === 'questionPreviewModal') document.querySelectorAll('#bank_preview_rationale iframe').forEach(frame => frame.removeAttribute('src'));
         document.getElementById(id).classList.remove('open');
     }
 
@@ -576,6 +582,7 @@
         document.getElementById('q_subject').value = '{{ $managedSubject->id }}';
         document.getElementById('q_text').value = '';
         document.getElementById('q_rationale').value = '';
+        document.getElementById('q_rationale_video').value = '';
         document.getElementById('q_maximum_points').value = '1';
         document.getElementById('q_category').value = 'average';
         document.getElementById('q_scoring_method').value = 'all_or_nothing';
@@ -775,6 +782,7 @@
             document.getElementById('q_subject').value = subjectId;
             document.getElementById('q_text').value = question;
             document.getElementById('q_rationale').value = rationale;
+            document.getElementById('q_rationale_video').value = btn.dataset.rationaleVideo || '';
             document.getElementById('q_maximum_points').value = btn.dataset.maximumPoints || '1';
             document.getElementById('q_category').value = btn.dataset.category || 'average';
             document.getElementById('q_scoring_method').value = btn.dataset.scoringMethod || 'all_or_nothing';
@@ -863,12 +871,25 @@
         }
         const rationaleToggle = document.getElementById('bank_preview_rationale_toggle');
         const rationaleBox = document.getElementById('bank_preview_rationale');
+        const rationaleVideo = youtubeRationaleEmbedUrl(button.dataset.rationaleVideo);
+        const hasRationale = !!(rationale || rationaleVideo);
         rationaleBox.style.display = 'none'; rationaleBox.textContent = rationale;
-        rationaleToggle.style.display = rationale ? '' : 'none'; rationaleToggle.textContent = 'Show Rationale';
-        rationaleToggle.onclick = () => { const show = rationaleBox.style.display === 'none'; rationaleBox.style.display = show ? 'block' : 'none'; rationaleToggle.textContent = show ? 'Hide Rationale' : 'Show Rationale'; };
+        if (rationaleVideo) {
+            const frame = document.createElement('iframe');
+            frame.title = 'Question rationale video'; frame.dataset.videoSrc = rationaleVideo;
+            frame.style.cssText = 'display:block;width:100%;aspect-ratio:16/9;border:0;margin-top:1rem;border-radius:10px';
+            frame.allow = 'encrypted-media; picture-in-picture; fullscreen'; frame.allowFullscreen = true;
+            frame.referrerPolicy = 'strict-origin-when-cross-origin'; frame.loading = 'lazy';
+            rationaleBox.append(frame);
+        }
+        function showRationaleVideo(show) {
+            rationaleBox.querySelectorAll('iframe').forEach(frame => { if (show) frame.src = frame.dataset.videoSrc; else frame.removeAttribute('src'); });
+        }
+        rationaleToggle.style.display = hasRationale ? '' : 'none'; rationaleToggle.textContent = 'Show Rationale';
+        rationaleToggle.onclick = () => { const show = rationaleBox.style.display === 'none'; rationaleBox.style.display = show ? 'block' : 'none'; rationaleToggle.textContent = show ? 'Hide Rationale' : 'Show Rationale'; showRationaleVideo(show); };
         nextButton.onclick = () => {
             if (nextButton.textContent === 'Close Preview') return closeModal('questionPreviewModal');
-            if (rationale) { rationaleBox.style.display = 'block'; rationaleToggle.textContent = 'Hide Rationale'; }
+            if (hasRationale) { rationaleBox.style.display = 'block'; rationaleToggle.textContent = 'Hide Rationale'; showRationaleVideo(true); }
             nextButton.textContent = 'Close Preview';
         };
         openModal('questionPreviewModal');
