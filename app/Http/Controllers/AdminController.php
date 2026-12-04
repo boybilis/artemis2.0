@@ -1707,8 +1707,17 @@ class AdminController extends Controller
             'scoring_method' => 'nullable|in:all_or_nothing,partial_credit',
         ]);
         $data['category'] = $data['category'] ?? 'average';
+        $automaticSubject = null;
+        $needsAutomaticScope = $customType
+            ? empty($data['topic_id'])
+            : ($data['question_type'] === 'quiz' ? empty($data['topic_id']) : (in_array($data['question_type'], ['pre_test', 'post_test', 'subtopic_assessment'], true) && empty($data['subtopic_id'])));
 
-        if ($customType) {
+        if ($needsAutomaticScope) {
+            $automaticSubject = Subject::where('course_id', $courseId)->find($data['subject_id'] ?? null);
+            if (!$automaticSubject) throw \Illuminate\Validation\ValidationException::withMessages(['subject_id' => 'Select a subject from this course.']);
+            $data['topic_id'] = null;
+            $data['subtopic_id'] = null;
+        } elseif ($customType) {
             if (!Subject::where('course_id', $courseId)->whereKey($data['subject_id'] ?? null)->exists()) throw \Illuminate\Validation\ValidationException::withMessages(['subject_id' => 'Select a subject from this course.']);
             $topic = Topic::where('course_id', $courseId)->where('subject_id', $data['subject_id'] ?? null)->find($data['topic_id'] ?? null);
             if (!$topic) throw \Illuminate\Validation\ValidationException::withMessages(['topic_id' => 'Select a topic from the current subject for this custom assessment.']);
@@ -1721,6 +1730,7 @@ class AdminController extends Controller
                     'topic_id' => 'A topic from this course is required for a topic quiz.',
                 ]);
             }
+            if (isset($data['subject_id']) && (int) $topic->subject_id !== (int) $data['subject_id']) throw \Illuminate\Validation\ValidationException::withMessages(['subject_id' => 'The question must belong to the current subject.']);
             $data['subtopic_id'] = null;
         } elseif (in_array($data['question_type'], ['subtopic_assessment', 'pre_test', 'post_test'], true)) {
             $subject = Subject::where('course_id', $courseId)->find($data['subject_id'] ?? null);
@@ -1773,6 +1783,7 @@ class AdminController extends Controller
                 'question' => $data['question'], 'rationale' => $data['rationale'] ?? null, 'options' => [], 'answer' => 0, 'correct_answers' => [],
                 ...array_intersect_key($data, ['image_position' => true, 'rationale_video_url' => true]),
                 ...($customType ? ['__custom_type_id' => $customType->id] : []),
+                ...($automaticSubject ? ['__subject_id' => $automaticSubject->id] : []),
                 'response_config' => $config, 'maximum_points' => $data['maximum_points'] ?? ($config['maximum_points'] ?? 1),
                 'scoring_method' => $data['scoring_method'] ?? 'all_or_nothing',
             ];
@@ -1815,6 +1826,7 @@ class AdminController extends Controller
             'response_config' => null,
             ...array_intersect_key($data, ['image_position' => true, 'rationale_video_url' => true]),
             ...($customType ? ['__custom_type_id' => $customType->id] : []),
+            ...($automaticSubject ? ['__subject_id' => $automaticSubject->id] : []),
             'maximum_points' => $data['maximum_points'] ?? 1,
             'scoring_method' => $data['scoring_method'] ?? 'all_or_nothing',
         ];
@@ -1823,7 +1835,33 @@ class AdminController extends Controller
     private function materializeCustomAssessment(array $data, string $status): array
     {
         $typeId = $data['__custom_type_id'] ?? null;
-        unset($data['__custom_type_id']);
+        $subjectId = $data['__subject_id'] ?? null;
+        unset($data['__custom_type_id'], $data['__subject_id']);
+        if ($subjectId) {
+            Subject::where('course_id', $data['course_id'])->whereKey($subjectId)->lockForUpdate()->firstOrFail();
+            $topics = Topic::where('course_id', $data['course_id'])->where('subject_id', $subjectId);
+            if ($data['question_type'] === 'quiz') {
+                $topic = (clone $topics)->where(fn ($query) => $query->where('title', 'Topic Quiz')->orWhereHas('quizQuestions', fn ($questions) => $questions->where('question_type', 'quiz')))->orderBy('id')->first();
+                if (!$topic) $topic = Topic::create(['course_id' => $data['course_id'], 'subject_id' => $subjectId, 'title' => 'Topic Quiz', 'status' => $status, 'sort_order' => ((int) (clone $topics)->max('sort_order')) + 1]);
+                $data['topic_id'] = $topic->id;
+                return $data;
+            }
+            $contentType = $data['question_type'] === 'subtopic_assessment' ? 'practice_test' : $data['question_type'];
+            $entry = Subtopic::whereHas('topic', fn ($query) => $query->where('course_id', $data['course_id'])->where('subject_id', $subjectId))
+                ->where('content_type', $contentType)->where('custom_assessment_type_id', $typeId)->orderBy('id')->first();
+            if (!$entry) {
+                $topic = (clone $topics)->where('title', 'Assessments')->orderBy('id')->first();
+                if (!$topic) $topic = Topic::create(['course_id' => $data['course_id'], 'subject_id' => $subjectId, 'title' => 'Assessments', 'status' => $status, 'sort_order' => ((int) (clone $topics)->max('sort_order')) + 1]);
+                $title = $typeId ? \App\Models\CustomAssessmentType::findOrFail($typeId)->name : ['pre_test' => 'Pre-test', 'post_test' => 'Post-test', 'practice_test' => 'Practice Test'][$contentType];
+                $entry = Subtopic::create(['topic_id' => $topic->id, 'custom_assessment_type_id' => $typeId, 'content_type' => $contentType, 'title' => $title,
+                    'instructions' => 'Complete this assessment.', 'status' => $status, 'passing_percentage' => 80,
+                    'maximum_attempts' => $contentType === 'pre_test' ? 1 : null,
+                    'sort_order' => ((int) Subtopic::where('topic_id', $topic->id)->max('sort_order')) + 1]);
+            }
+            $data['topic_id'] = $entry->topic_id;
+            $data['subtopic_id'] = $entry->id;
+            return $data;
+        }
         if (!$typeId) return $data;
         $type = \App\Models\CustomAssessmentType::findOrFail($typeId);
         // Serialize creation per topic so concurrent uploads reuse the same entry.
@@ -1887,7 +1925,10 @@ class AdminController extends Controller
 
         $subject = Subject::where('course_id', $course->id)->findOrFail($data['subject_id']);
         $expectedType = $data['question_type'] === 'subtopic_assessment' ? 'practice_test' : $data['question_type'];
-        if ($customType) {
+        if (empty($data['topic_id']) && empty($data['subtopic_id'])) {
+            $topic = null;
+            $subtopic = null;
+        } elseif ($customType) {
             $topic = Topic::where('course_id', $course->id)->where('subject_id', $subject->id)->find($data['topic_id'] ?? null);
             if (!$topic) throw \Illuminate\Validation\ValidationException::withMessages(['topic_id' => 'Select a topic from the current subject for this custom assessment.']);
             $subtopic = null;
@@ -1911,7 +1952,7 @@ class AdminController extends Controller
         foreach ($parsed as $row) {
             try {
                 $rowRequest = new Request($row['data'] + [
-                    'subject_id' => $subject->id, 'topic_id' => $topic->id,
+                    'subject_id' => $subject->id, 'topic_id' => $topic?->id,
                     'subtopic_id' => $subtopic?->id, 'question_type' => $customType ? 'custom:'.$customType->id : $data['question_type'],
                 ]);
                 $rows[] = $this->validatedQuestionData($rowRequest, $course->id) + [

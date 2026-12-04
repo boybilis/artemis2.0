@@ -126,4 +126,46 @@ class CustomAssessmentTypeTest extends TestCase
         $this->assertDatabaseCount('quiz_questions', 2);
         $this->assertSame($type->id, QuizQuestion::latest('id')->first()->subtopic->custom_assessment_type_id);
     }
+
+    public function test_all_question_types_can_be_saved_using_only_subject_and_assessment_type(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin', 'is_admin' => true]));
+        $course = Course::create(['title' => 'Subject bank']);
+        [$subject] = $this->subject($course, 'BANK');
+        [$otherSubject] = $this->subject($course, 'OTHER');
+        $custom = CustomAssessmentType::create(['name' => 'Diagnostic', 'slug' => 'diagnostic']);
+        $types = ['quiz', 'pre_test', 'post_test', 'subtopic_assessment', 'custom:'.$custom->id];
+        foreach ($types as $type) {
+            $data = ['subject_id' => $subject->id, 'question_type' => $type, 'response_type' => 'single', 'question' => 'Bank '.$type, 'options' => ['A', 'B'], 'answer' => 0];
+            for ($i = 0; $i < 2; $i++) $this->postJson(route('admin.content.quizzes.store', $course), $data)->assertCreated();
+            $questions = QuizQuestion::latest('id')->take(2)->get();
+            $this->assertSame($questions[0]->topic_id, $questions[1]->topic_id);
+            $this->assertSame($questions[0]->subtopic_id, $questions[1]->subtopic_id);
+            $this->assertSame($subject->id, $questions[0]->topic->subject_id);
+            $this->postJson(route('admin.content.quizzes.store', $course), array_replace($data, ['subject_id' => $otherSubject->id]))->assertCreated();
+            $other = QuizQuestion::latest('id')->first();
+            $this->assertSame($otherSubject->id, $other->topic->subject_id);
+            $this->assertNotSame($questions[0]->topic_id, $other->topic_id);
+        }
+        $this->assertDatabaseCount('quiz_questions', 15);
+        $this->get(route('admin.content.quizzes', ['course' => $course->id, 'subject_id' => $subject->id]))->assertOk()
+            ->assertDontSee('label for="q_scope"', false)->assertDontSee('label for="q_assessment_item"', false)
+            ->assertDontSee('label for="bulk_topic_id"', false)->assertSee('name="subject_id"', false);
+    }
+
+    public function test_subject_only_csv_creates_no_links_until_all_rows_are_valid(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin', 'is_admin' => true]));
+        $course = Course::create(['title' => 'Subject import']);
+        [$subject] = $this->subject($course, 'IMPORT');
+        $data = ['subject_id' => $subject->id, 'question_type' => 'post_test', 'response_type' => 'single'];
+        $url = route('admin.content.quizzes.bulk-import', $course);
+        $this->postJson($url, $data + ['csv_file' => UploadedFile::fake()->createWithContent('questions.csv', "question,option_a,option_b,correct_answer\nGood,A,B,A\nBad,A,B,Z")])->assertUnprocessable();
+        $this->assertDatabaseCount('subtopics', 0);
+        $this->assertDatabaseCount('quiz_questions', 0);
+        $this->postJson($url, $data + ['csv_file' => UploadedFile::fake()->createWithContent('questions.csv', "question,option_a,option_b,correct_answer\nGood,A,B,A")])->assertOk();
+        $question = QuizQuestion::first();
+        $this->assertSame($subject->id, $question->topic->subject_id);
+        $this->assertSame('post_test', $question->subtopic->content_type);
+    }
 }
