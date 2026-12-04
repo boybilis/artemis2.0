@@ -1189,6 +1189,7 @@ class AdminController extends Controller
 
     public function contentQuizzes(Request $request, $course_id)
     {
+        $customAssessmentTypes = \App\Models\CustomAssessmentType::orderBy('name')->get();
         $course = Course::findOrFail($course_id);
         if (! $request->filled('subject_id')) {
             return redirect()->route('admin.content.subjects', $course->id)
@@ -1272,7 +1273,7 @@ class AdminController extends Controller
         $pendingQuestionsCount = QuizQuestion::where('course_id', $course->id)
             ->whereHas('topic', fn ($query) => $query->where('subject_id', $managedSubject->id))
             ->where('status', 'pending')->count();
-        return view('admin.content.quizzes', compact('quizzes', 'topics', 'subjects', 'assessmentItems', 'course', 'assessmentCounts', 'assessmentSets', 'pendingQuestionsCount', 'managedSubject'));
+        return view('admin.content.quizzes', compact('quizzes', 'topics', 'subjects', 'assessmentItems', 'course', 'assessmentCounts', 'assessmentSets', 'pendingQuestionsCount', 'managedSubject', 'customAssessmentTypes'));
     }
 
     // ─── TOPIC CRUD ──────────────────────────────────────────────
@@ -1543,6 +1544,9 @@ class AdminController extends Controller
     {
         $course = Course::findOrFail($course_id);
         $sub = Subtopic::whereHas('topic', fn ($query) => $query->where('course_id', $course->id))->findOrFail($id);
+        if ($sub->custom_assessment_type_id && $request->input('content_type') !== 'practice_test') {
+            throw \Illuminate\Validation\ValidationException::withMessages(['content_type' => 'A custom assessment must remain an assessment. Create a separate item for other content.']);
+        }
         $format = $this->normalizeSubtopicFormat($request, $sub);
         $request->validate([
             'content_type' => 'required|in:subtopic,zoom_link,pre_test,post_test,practice_test,mock_exam',
@@ -1564,7 +1568,7 @@ class AdminController extends Controller
         $assessmentTitles = ['pre_test' => 'Pre-test', 'post_test' => 'Post-test', 'practice_test' => 'Practice Test', 'mock_exam' => 'Mock Exam'];
         $data = [
             'content_type' => $contentType,
-            'title'      => in_array($contentType, ['subtopic', 'zoom_link'], true) ? $request->input('title') : $assessmentTitles[$contentType],
+            'title'      => $sub->custom_assessment_type_id ? \App\Models\CustomAssessmentType::findOrFail($sub->custom_assessment_type_id)->name : (in_array($contentType, ['subtopic', 'zoom_link'], true) ? $request->input('title') : $assessmentTitles[$contentType]),
             'instructions' => $format === 'text' ? $request->input('text_body') : ($contentType === 'subtopic' ? null : $request->input('instructions')),
             'maximum_attempts' => $contentType === 'pre_test' ? 1 : (in_array($contentType, ['post_test', 'practice_test', 'mock_exam'], true) ? $request->input('maximum_attempts') : null),
             'video_url'  => $contentType === 'subtopic' ? $request->input('video_url') : null,
@@ -1670,6 +1674,14 @@ class AdminController extends Controller
     // ─── QUIZ CRUD ───────────────────────────────────────────────
     private function validatedQuestionData(Request $request, int $courseId): array
     {
+        $customType = null;
+        if (str_starts_with((string) $request->input('question_type'), 'custom:')) {
+            $value = (string) $request->input('question_type');
+            $customType = preg_match('/^custom:([1-9][0-9]*)$/', $value, $matches)
+                ? \App\Models\CustomAssessmentType::find($matches[1]) : null;
+            if (!$customType) throw \Illuminate\Validation\ValidationException::withMessages(['question_type' => 'Select an existing custom assessment type.']);
+            $request->merge(['question_type' => 'subtopic_assessment']);
+        }
         $data = $request->validate([
             'question_type' => 'required|in:quiz,midterm,final,subtopic_assessment,pre_test,post_test',
             'response_type' => 'required|in:single,sata,grid,cloze,highlight',
@@ -1696,7 +1708,13 @@ class AdminController extends Controller
         ]);
         $data['category'] = $data['category'] ?? 'average';
 
-        if ($data['question_type'] === 'quiz') {
+        if ($customType) {
+            if (!Subject::where('course_id', $courseId)->whereKey($data['subject_id'] ?? null)->exists()) throw \Illuminate\Validation\ValidationException::withMessages(['subject_id' => 'Select a subject from this course.']);
+            $topic = Topic::where('course_id', $courseId)->where('subject_id', $data['subject_id'] ?? null)->find($data['topic_id'] ?? null);
+            if (!$topic) throw \Illuminate\Validation\ValidationException::withMessages(['topic_id' => 'Select a topic from the current subject for this custom assessment.']);
+            $data['topic_id'] = $topic->id;
+            $data['subtopic_id'] = null;
+        } elseif ($data['question_type'] === 'quiz') {
             $topic = Topic::where('course_id', $courseId)->find($data['topic_id'] ?? null);
             if (!$topic) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
@@ -1717,6 +1735,7 @@ class AdminController extends Controller
             if ($data['question_type'] === 'subtopic_assessment' && $item->content_type !== 'practice_test') {
                 throw \Illuminate\Validation\ValidationException::withMessages(['subtopic_id' => 'Select a Practice Test entry from the chosen subject.']);
             }
+            if ($item->custom_assessment_type_id) throw \Illuminate\Validation\ValidationException::withMessages(['question_type' => 'Select the matching custom assessment type for this entry.']);
             $data['topic_id'] = $item->topic_id;
         } else {
             $data['topic_id'] = null;
@@ -1753,6 +1772,7 @@ class AdminController extends Controller
                 'question_type' => $data['question_type'], 'response_type' => $data['response_type'], 'category' => $data['category'],
                 'question' => $data['question'], 'rationale' => $data['rationale'] ?? null, 'options' => [], 'answer' => 0, 'correct_answers' => [],
                 ...array_intersect_key($data, ['image_position' => true, 'rationale_video_url' => true]),
+                ...($customType ? ['__custom_type_id' => $customType->id] : []),
                 'response_config' => $config, 'maximum_points' => $data['maximum_points'] ?? ($config['maximum_points'] ?? 1),
                 'scoring_method' => $data['scoring_method'] ?? 'all_or_nothing',
             ];
@@ -1794,9 +1814,30 @@ class AdminController extends Controller
             'correct_answers' => $answers,
             'response_config' => null,
             ...array_intersect_key($data, ['image_position' => true, 'rationale_video_url' => true]),
+            ...($customType ? ['__custom_type_id' => $customType->id] : []),
             'maximum_points' => $data['maximum_points'] ?? 1,
             'scoring_method' => $data['scoring_method'] ?? 'all_or_nothing',
         ];
+    }
+
+    private function materializeCustomAssessment(array $data, string $status): array
+    {
+        $typeId = $data['__custom_type_id'] ?? null;
+        unset($data['__custom_type_id']);
+        if (!$typeId) return $data;
+        $type = \App\Models\CustomAssessmentType::findOrFail($typeId);
+        // Serialize creation per topic so concurrent uploads reuse the same entry.
+        Topic::whereKey($data['topic_id'])->lockForUpdate()->firstOrFail();
+        $entry = Subtopic::firstOrCreate([
+            'topic_id' => $data['topic_id'], 'custom_assessment_type_id' => $type->id,
+        ], [
+            'content_type' => 'practice_test', 'title' => $type->name,
+            'instructions' => 'Complete this assessment.', 'status' => $status,
+            'passing_percentage' => 80,
+            'sort_order' => ((int) Subtopic::where('topic_id', $data['topic_id'])->max('sort_order')) + 1,
+        ]);
+        $data['subtopic_id'] = $entry->id;
+        return $data;
     }
 
     public function storeQuiz(Request $request, $course_id)
@@ -1808,9 +1849,9 @@ class AdminController extends Controller
             $questionData['image_path'] = $file->store('question-images', 'public');
             $questionData['image_filename'] = $file->getClientOriginalName();
         }
-        $quiz = QuizQuestion::create($questionData + [
+        $quiz = DB::transaction(fn () => QuizQuestion::create($this->materializeCustomAssessment($questionData, $status) + [
             'status' => $status,
-        ]);
+        ]));
 
         AuditLog::create([
             'user_id' => Auth::id(),
@@ -1828,26 +1869,41 @@ class AdminController extends Controller
     public function bulkImportMultipleChoiceQuestions(Request $request, $course_id)
     {
         $course = Course::findOrFail($course_id);
+        $customType = null;
+        if (str_starts_with((string) $request->input('question_type'), 'custom:')) {
+            $customType = preg_match('/^custom:([1-9][0-9]*)$/', (string) $request->input('question_type'), $matches)
+                ? \App\Models\CustomAssessmentType::find($matches[1]) : null;
+            if (!$customType) throw \Illuminate\Validation\ValidationException::withMessages(['question_type' => 'Select an existing custom assessment type.']);
+            $request->merge(['question_type' => 'subtopic_assessment']);
+        }
         $data = $request->validate([
             'subject_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('subjects', 'id')->where('course_id', $course->id)],
             'question_type' => 'required|in:pre_test,post_test,subtopic_assessment',
             'response_type' => 'sometimes|required|in:single,sata,grid,cloze,highlight',
+            'topic_id' => 'nullable|integer|exists:topics,id',
             'subtopic_id' => 'nullable|integer|exists:subtopics,id',
             'csv_file' => 'required|file|mimes:csv,txt|max:10240',
         ]);
 
         $subject = Subject::where('course_id', $course->id)->findOrFail($data['subject_id']);
         $expectedType = $data['question_type'] === 'subtopic_assessment' ? 'practice_test' : $data['question_type'];
-        $matchingEntries = Subtopic::whereHas('topic', fn ($query) => $query->where('course_id', $course->id)->where('subject_id', $subject->id))
-            ->where('content_type', $expectedType)->with('topic')->get();
-        if ($matchingEntries->isEmpty()) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['subtopic_id'=>'Create a matching assessment entry under this subject before importing questions.']);
+        if ($customType) {
+            $topic = Topic::where('course_id', $course->id)->where('subject_id', $subject->id)->find($data['topic_id'] ?? null);
+            if (!$topic) throw \Illuminate\Validation\ValidationException::withMessages(['topic_id' => 'Select a topic from the current subject for this custom assessment.']);
+            $subtopic = null;
+        } else {
+            $matchingEntries = Subtopic::whereHas('topic', fn ($query) => $query->where('course_id', $course->id)->where('subject_id', $subject->id))
+                ->whereNull('custom_assessment_type_id')
+                ->where('content_type', $expectedType)->with('topic')->get();
+            if ($matchingEntries->isEmpty()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['subtopic_id'=>'Create a matching assessment entry under this subject before importing questions.']);
+            }
+            $subtopic = $matchingEntries->count() === 1
+                ? $matchingEntries->first()
+                : $matchingEntries->firstWhere('id', (int) ($data['subtopic_id'] ?? 0));
+            if (!$subtopic) throw \Illuminate\Validation\ValidationException::withMessages(['subtopic_id'=>'Select which matching assessment entry will receive these questions.']);
+            $topic = $subtopic->topic;
         }
-        $subtopic = $matchingEntries->count() === 1
-            ? $matchingEntries->first()
-            : $matchingEntries->firstWhere('id', (int) ($data['subtopic_id'] ?? 0));
-        if (!$subtopic) throw \Illuminate\Validation\ValidationException::withMessages(['subtopic_id'=>'Select which matching assessment entry will receive these questions.']);
-        $topic = $subtopic->topic;
 
         $type = $data['response_type'] ?? 'single';
         $parsed = app(\App\Services\AssessmentQuestionCsv::class)->read($request->file('csv_file')->getRealPath(), $type);
@@ -1856,7 +1912,7 @@ class AdminController extends Controller
             try {
                 $rowRequest = new Request($row['data'] + [
                     'subject_id' => $subject->id, 'topic_id' => $topic->id,
-                    'subtopic_id' => $subtopic->id, 'question_type' => $data['question_type'],
+                    'subtopic_id' => $subtopic?->id, 'question_type' => $customType ? 'custom:'.$customType->id : $data['question_type'],
                 ]);
                 $rows[] = $this->validatedQuestionData($rowRequest, $course->id) + [
                     'status' => Auth::user()->hasAdminAccess() ? 'approved' : 'pending',
@@ -1867,7 +1923,7 @@ class AdminController extends Controller
         }
 
         DB::transaction(function () use ($rows) {
-            foreach ($rows as $row) QuizQuestion::create($row);
+            foreach ($rows as $row) QuizQuestion::create($this->materializeCustomAssessment($row, $row['status']));
         });
         AuditLog::create(['user_id'=>Auth::id(), 'action'=>'Bulk Question Import', 'description'=>'Imported '.count($rows).' '.$type.' questions.', 'ip_address'=>$request->ip()]);
 
@@ -1889,7 +1945,7 @@ class AdminController extends Controller
             $questionData['image_path'] = null;
             $questionData['image_filename'] = null;
         }
-        $quiz->update($questionData);
+        DB::transaction(fn () => $quiz->update($this->materializeCustomAssessment($questionData, $quiz->status)));
 
         AuditLog::create([
             'user_id' => Auth::id(),

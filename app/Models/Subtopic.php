@@ -12,6 +12,7 @@ class Subtopic extends Model
     protected $fillable = [
         'topic_id',
         'content_type',
+        'custom_assessment_type_id',
         'title',
         'instructions',
         'zoom_url',

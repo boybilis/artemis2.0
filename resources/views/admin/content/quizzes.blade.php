@@ -208,7 +208,7 @@
                                             data-question="{{ $question->question }}"
                                             data-rationale="{{ base64_encode($question->rationale ?? '') }}"
                                             data-rationale-video="{{ $question->rationale_video_url }}"
-                                            data-question-type="{{ $question->question_type }}"
+                                            data-question-type="{{ $question->subtopic?->custom_assessment_type_id ? 'custom:'.$question->subtopic->custom_assessment_type_id : $question->question_type }}"
                                             data-response-type="{{ $question->response_type }}"
                                             data-response-config="{{ base64_encode(json_encode($question->response_config)) }}"
                                             data-maximum-points="{{ $question->maximum_points ?: 1 }}"
@@ -324,8 +324,9 @@
                 <option value="cloze" data-template="{{ asset('templates/cloze-questions-template.csv') }}">Cloze / Inline Dropdown</option>
                 <option value="highlight" data-template="{{ asset('templates/highlighting-questions-template.csv') }}">Highlighting</option>
             </select></div>
-            <div class="field"><label for="bulk_question_type">Assessment type</label><select id="bulk_question_type" name="question_type" required onchange="syncBulkQuestionTarget()"><option value="pre_test">Pre-test</option><option value="subtopic_assessment">Practice Test</option><option value="post_test">Post-test</option></select></div>
-            <div id="bulk_assessment_field" class="field" style="display:none;margin-top:1rem"><label for="bulk_subtopic_id">Assessment entry</label><select id="bulk_subtopic_id" name="subtopic_id"><option value="">-- Select an assessment entry --</option>@foreach($assessmentItems as $item)<option value="{{ $item->id }}" data-content-type="{{ $item->content_type }}">{{ $item->topic->title }} — {{ $item->title }}</option>@endforeach</select><small>Multiple matching entries exist. Select where these questions should be saved.</small></div>
+            <div class="field"><label for="bulk_question_type">Assessment type</label><select id="bulk_question_type" name="question_type" required onchange="syncBulkQuestionTarget()"><option value="pre_test">Pre-test</option><option value="subtopic_assessment">Practice Test</option><option value="post_test">Post-test</option>@foreach($customAssessmentTypes as $customType)<option value="custom:{{ $customType->id }}">{{ $customType->name }}</option>@endforeach</select></div>
+            <div id="bulk_custom_topic_field" class="field" hidden style="margin-top:1rem"><label for="bulk_topic_id">Topic / Module</label><select id="bulk_topic_id" name="topic_id" disabled><option value="">-- Select a Topic --</option>@foreach($topics as $topic)<option value="{{ $topic->id }}">{{ $topic->title }}</option>@endforeach</select><small>Creates or reuses this custom assessment only under the selected subject and topic.</small></div>
+            <div id="bulk_assessment_field" class="field" style="display:none;margin-top:1rem"><label for="bulk_subtopic_id">Assessment entry</label><select id="bulk_subtopic_id" name="subtopic_id"><option value="">-- Select an assessment entry --</option>@foreach($assessmentItems->whereNull('custom_assessment_type_id') as $item)<option value="{{ $item->id }}" data-content-type="{{ $item->content_type }}">{{ $item->topic->title }} — {{ $item->title }}</option>@endforeach</select><small>Multiple matching entries exist. Select where these questions should be saved.</small></div>
             <div class="field" style="margin-top:1rem"><label for="bulk_csv_file">CSV file</label><input id="bulk_csv_file" name="csv_file" type="file" accept=".csv,text/csv" required><small>Maximum 5,000 questions or 10 MB per upload. Questions imported by instructors remain pending for admin approval.</small></div>
             <div style="margin-top:1rem;padding:1rem;border:1px solid var(--border);border-radius:10px;background:rgba(47,103,143,.06)"><strong style="display:block;margin-bottom:.35rem">Use the matching response-type template</strong><small id="bulk_template_help" class="muted" style="display:block;margin-bottom:.75rem">Correct answers use letters A–H. Required columns are question, option_a, option_b, and correct_answer. The entire file is validated before any questions are saved.</small><div style="display:flex;gap:.75rem;flex-wrap:wrap"><a id="bulk_template_download" class="btn-ghost" href="{{ asset('templates/multiple-choice-questions-template.csv') }}" download>Download CSV Template</a><a class="btn-ghost" href="{{ asset('templates/assessment-csv-guide.txt') }}" download>Download Format Guide</a></div></div>
         </div>
@@ -335,7 +336,7 @@
 
 <!-- ================= ADD / EDIT QUESTION MODAL ================= -->
 <div id="questionModal" class="admin-modal">
-    <form id="questionForm" method="POST" action="{{ route('admin.content.quizzes.store', ['course' => $course->id]) }}" enctype="multipart/form-data" class="admin-modal-content">
+    <form id="questionForm" method="POST" action="{{ route('admin.content.quizzes.store', ['course' => $course->id]) }}" enctype="multipart/form-data" class="admin-modal-content" style="max-width:1000px">
         @csrf
         <input type="hidden" id="question_method" name="_method" value="POST">
         
@@ -348,12 +349,14 @@
             <div id="questionFormErrors" data-form-errors role="alert" hidden style="margin-bottom:1rem;padding:1rem;border:1px solid var(--wrong);border-radius:10px;color:var(--wrong);white-space:pre-line"></div>
             <div class="form-grid">
                 <div class="field full">
-                    <label for="q_type">Assessment Type</label>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap"><label for="q_type">Assessment Type</label>
+                    @if($isAdmin)<button type="button" class="btn-ghost" style="border-radius:999px;padding:.3rem .75rem;font-size:.78rem" onclick="openCustomAssessmentTypeModal()">+ Add custom assessment type</button>@endif</div>
                     <select id="q_type" name="question_type" required onchange="syncQuestionTypeFields()">
                         <option value="quiz">Topic Quiz</option>
                         <option value="pre_test">Pre-test</option>
                         <option value="post_test">Post-test</option>
                         <option value="subtopic_assessment">Practice Test</option>
+                        @foreach($customAssessmentTypes as $customType)<option value="custom:{{ $customType->id }}">{{ $customType->name }}</option>@endforeach
                     </select>
                 </div>
                 <div class="field full" id="q_subject_field">
@@ -364,7 +367,7 @@
                 </div>
                 <div class="field full" id="q_assessment_item_field" style="display:none">
                     <label for="q_assessment_item">Assessment entry</label>
-                    <select id="q_assessment_item" name="subtopic_id"><option value="">-- Select an assessment entry --</option>@foreach($assessmentItems as $item)<option value="{{ $item->id }}" data-content-type="{{ $item->content_type }}" data-subject-id="{{ $item->topic->subject_id }}">{{ $item->topic->title }} — {{ $item->title }}</option>@endforeach</select>
+                    <select id="q_assessment_item" name="subtopic_id"><option value="">-- Select an assessment entry --</option>@foreach($assessmentItems as $item)<option value="{{ $item->id }}" data-content-type="{{ $item->content_type }}" data-subject-id="{{ $item->topic->subject_id }}" data-custom-type-id="{{ $item->custom_assessment_type_id }}">{{ $item->topic->title }} — {{ $item->title }}</option>@endforeach</select>
                 </div>
 
                 <div class="field full" id="q_scope_field">
@@ -375,6 +378,7 @@
                             <option value="{{ $topic->id }}">{{ $topic->title }}</option>
                         @endforeach
                     </select>
+                    <small id="q_custom_assessment_help" hidden>Only the type name is shared. A separate assessment entry is created or reused under this subject’s selected topic. Its questions, attempts and results stay separate.</small>
                 </div>
 
                 <div class="field full">
@@ -516,6 +520,20 @@
      </div>
 </div>
 
+@if($isAdmin)
+<div id="customAssessmentTypeModal" class="admin-modal" style="z-index:10002">
+    <form id="customAssessmentTypeForm" action="{{ route('admin.custom-assessment-types.store') }}" method="POST" class="admin-modal-content" style="max-width:520px">
+        @csrf
+        <div class="admin-modal-header"><h3 class="admin-modal-title">Add custom assessment type</h3><button type="button" class="admin-modal-close" onclick="closeModal('customAssessmentTypeModal')">&times;</button></div>
+        <div class="admin-modal-body">
+            <div id="customAssessmentTypeErrors" role="alert" hidden style="color:var(--wrong);margin-bottom:1rem;white-space:pre-line"></div>
+            <div class="field"><label for="custom_assessment_name">Assessment type name</label><input id="custom_assessment_name" name="name" required maxlength="80" placeholder="For example: Diagnostic Test"></div>
+            <p class="muted" style="margin-top:1rem">The name is available across subjects and courses. Each subject keeps its own questions, attempts and results.</p>
+        </div>
+        <div class="admin-modal-footer"><button type="button" class="btn-ghost" onclick="closeModal('customAssessmentTypeModal')">Cancel</button><button type="submit" class="btn-primary">Add type</button></div>
+    </form>
+</div>
+@endif
 <script>
     // Modal Helpers
     function openModal(id) {
@@ -526,6 +544,36 @@
         if (id === 'questionPreviewModal') document.querySelectorAll('#bank_preview_rationale iframe').forEach(frame => frame.removeAttribute('src'));
         document.getElementById(id).classList.remove('open');
     }
+
+    function openCustomAssessmentTypeModal() {
+        document.getElementById('customAssessmentTypeErrors').hidden = true;
+        document.getElementById('custom_assessment_name').value = '';
+        openModal('customAssessmentTypeModal');
+        document.getElementById('custom_assessment_name').focus();
+    }
+
+    document.getElementById('customAssessmentTypeForm')?.addEventListener('submit', async event => {
+        event.preventDefault();
+        const form = event.currentTarget, button = form.querySelector('[type="submit"]');
+        if (button.disabled) return;
+        const errors = document.getElementById('customAssessmentTypeErrors');
+        errors.hidden = true; button.disabled = true;
+        try {
+            const response = await fetch(form.action, {method:'POST',body:new FormData(form),credentials:'same-origin',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
+            const result = await response.json();
+            if (!response.ok || !result.success) throw new Error(Object.values(result.errors || {}).flat().join('\n') || result.message || 'Unable to add assessment type.');
+            const select = document.getElementById('q_type');
+            const value = 'custom:' + result.type.id;
+            if (![...select.options].some(option => option.value === value)) select.add(new Option(result.type.name, value));
+            const bulkSelect = document.getElementById('bulk_question_type');
+            if (![...bulkSelect.options].some(option => option.value === value)) bulkSelect.add(new Option(result.type.name, value));
+            select.value = value;
+            syncQuestionTypeFields();
+            closeModal('customAssessmentTypeModal');
+            showAdminToast(result.message, 'success');
+        } catch (error) { errors.textContent = error.message; errors.hidden = false; }
+        finally { button.disabled = false; }
+    });
 
     function openBulkQuestionModal() {
         document.querySelector('#bulkQuestionForm [data-form-errors]').hidden = true;
@@ -538,6 +586,10 @@
 
     function syncBulkQuestionTarget() {
         const type = document.getElementById('bulk_question_type').value;
+        const isCustom = type.startsWith('custom:');
+        document.getElementById('bulk_custom_topic_field').hidden = !isCustom;
+        document.getElementById('bulk_topic_id').disabled = !isCustom;
+        document.getElementById('bulk_topic_id').required = isCustom;
         const assessmentField = document.getElementById('bulk_assessment_field');
         const assessmentSelect = document.getElementById('bulk_subtopic_id');
         const requiredContentType = type === 'subtopic_assessment' ? 'practice_test' : type;
@@ -610,15 +662,17 @@
     function syncQuestionTypeFields() {
         const type = document.getElementById('q_type').value;
         const isQuiz = type === 'quiz';
+        const isCustom = type.startsWith('custom:');
         const isSubtopicAssessment = ['subtopic_assessment', 'pre_test', 'post_test'].includes(type);
         const scope = document.getElementById('q_scope');
         const subject = document.getElementById('q_subject');
-        document.getElementById('q_scope_field').style.display = isQuiz ? '' : 'none';
+        document.getElementById('q_scope_field').style.display = isQuiz || isCustom ? '' : 'none';
+        document.getElementById('q_custom_assessment_help').hidden = !isCustom;
         document.getElementById('q_subject_field').style.display = '';
         const assessmentItem = document.getElementById('q_assessment_item');
         document.getElementById('q_assessment_item_field').style.display = isSubtopicAssessment ? '' : 'none';
-        scope.required = isQuiz;
-        if (!isQuiz) scope.value = '';
+        scope.required = isQuiz || isCustom;
+        if (!isQuiz && !isCustom) scope.value = '';
         subject.required = true;
         subject.value = '{{ $managedSubject->id }}';
         assessmentItem.required = isSubtopicAssessment;
@@ -634,7 +688,8 @@
         let availableCount = 0;
         [...assessmentItem.options].forEach(option => {
             if (!option.value) return;
-            option.hidden = !subjectId || option.dataset.subjectId !== subjectId || option.dataset.contentType !== expectedContentType;
+            option.hidden = !subjectId || option.dataset.subjectId !== subjectId || option.dataset.contentType !== expectedContentType || !!option.dataset.customTypeId;
+            option.disabled = option.hidden;
             if (!option.hidden) availableCount++;
         });
         if (assessmentItem.selectedOptions[0]?.hidden) assessmentItem.value = '';

@@ -182,6 +182,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         });
 
         // Users
+        Route::post('/custom-assessment-types', [\App\Http\Controllers\CustomAssessmentTypeController::class, 'store'])->middleware(RoleMiddleware::class.':admin')->name('custom-assessment-types.store');
         Route::middleware(RoleMiddleware::class.':admin')->group(function () {
             Route::get('/users/{user}/profile', [AdminController::class, 'userProfile'])->name('users.profile');
             Route::patch('/users/{user}/profile', [AdminController::class, 'updateUserProfile'])->name('users.profile.update');
