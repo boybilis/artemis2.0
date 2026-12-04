@@ -32,7 +32,7 @@ class AssessmentQuestionCsv
                     if (filled($row['response_type'] ?? null) && $row['response_type'] !== $type) $this->fail('The row response_type does not match the selected response type.');
                     $data = [
                         'response_type' => $type, 'question' => trim($row['question']),
-                        'category' => trim($row['category'] ?? '') ?: 'average',
+                        'category' => trim($row['category'] ?? '') ?: 'general',
                         'rationale' => trim($row['rationale'] ?? '') ?: null,
                         'maximum_points' => trim($row['maximum_points'] ?? '') !== '' ? trim($row['maximum_points']) : '1',
                         'scoring_method' => trim($row['scoring_method'] ?? '') ?: 'all_or_nothing',

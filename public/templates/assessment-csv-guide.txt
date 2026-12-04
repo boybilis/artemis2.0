@@ -12,7 +12,7 @@ type; the newer templates include this column to catch template mismatches.
 
 Common fields
 question: required, up to 2,000 characters.
-category: general, easy, average, or difficult. Default: average.
+category: general, easy, average, or difficult. Default: general.
 rationale: optional, up to 5,000 characters.
 maximum_points: between 0.01 and 9999. Default: 1.
 scoring_method: all_or_nothing or partial_credit. Default: all_or_nothing.

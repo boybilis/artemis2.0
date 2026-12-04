@@ -212,7 +212,7 @@
                                             data-response-type="{{ $question->response_type }}"
                                             data-response-config="{{ base64_encode(json_encode($question->response_config)) }}"
                                             data-maximum-points="{{ $question->maximum_points ?: 1 }}"
-                                            data-category="{{ $question->category ?: 'average' }}"
+                                            data-category="{{ $question->category ?: 'general' }}"
                                             data-scoring-method="{{ $question->scoring_method ?: 'all_or_nothing' }}"
                                             data-topic-id="{{ $question->topic_id ?: '' }}"
                                             data-subtopic-id="{{ $question->subtopic_id ?: '' }}"
@@ -385,9 +385,9 @@
                 <div class="field">
                     <label for="q_category">Question Category</label>
                     <select id="q_category" name="category" required>
-                        <option value="general">General</option>
+                        <option value="general" selected>General</option>
                         <option value="easy">Easy</option>
-                        <option value="average" selected>Average</option>
+                        <option value="average">Average</option>
                         <option value="difficult">Difficult</option>
                     </select>
                 </div>
@@ -610,7 +610,7 @@
         document.getElementById('q_rationale').value = '';
         document.getElementById('q_rationale_video').value = '';
         document.getElementById('q_maximum_points').value = '1';
-        document.getElementById('q_category').value = 'average';
+        document.getElementById('q_category').value = 'general';
         document.getElementById('q_scoring_method').value = 'all_or_nothing';
         document.getElementById('q_image').value = '';
         document.getElementById('q_image_position').value = 'before';
@@ -785,7 +785,7 @@
             document.getElementById('q_rationale').value = rationale;
             document.getElementById('q_rationale_video').value = btn.dataset.rationaleVideo || '';
             document.getElementById('q_maximum_points').value = btn.dataset.maximumPoints || '1';
-            document.getElementById('q_category').value = btn.dataset.category || 'average';
+            document.getElementById('q_category').value = btn.dataset.category || 'general';
             document.getElementById('q_scoring_method').value = btn.dataset.scoringMethod || 'all_or_nothing';
             document.getElementById('q_image').value = '';
             document.getElementById('remove_question_image').value = '0';

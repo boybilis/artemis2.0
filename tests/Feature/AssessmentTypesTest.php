@@ -218,6 +218,7 @@ class AssessmentTypesTest extends TestCase
             ->assertJson(['success' => true, 'message' => 'Question created successfully.']);
         $question = QuizQuestion::firstOrFail();
         $this->assertSame('approved', $question->status);
+        $this->assertSame('general', $question->category);
         $this->assertSame('after', $question->image_position);
         $this->assertSame('https://youtu.be/M7lc1UVf-VE', $question->rationale_video_url);
         $this->postJson($url.'/'.$question->id, array_replace($data, ['question' => 'Updated AJAX question']))

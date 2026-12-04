@@ -1742,7 +1742,7 @@ class AdminController extends Controller
             'maximum_points' => 'nullable|numeric|min:0.01|max:9999',
             'scoring_method' => 'nullable|in:all_or_nothing,partial_credit',
         ]);
-        $data['category'] = $data['category'] ?? 'average';
+        $data['category'] = $data['category'] ?? 'general';
         $automaticSubject = null;
         $needsAutomaticScope = $customType
             ? empty($data['topic_id'])
