@@ -6,8 +6,7 @@
     
     $pendingContentCount = 0;
     if ($isAdmin) {
-        $pendingContentCount = \App\Models\Topic::where('status', 'pending')->count() 
-                             + \App\Models\QuizQuestion::where('status', 'pending')->count();
+        $pendingContentCount = app(\App\Services\PendingContent::class)->items()->count();
     }
 
     $navItems = [['label' => 'Dashboard', 'route' => 'admin.dashboard', 'active' => 'admin.dashboard', 'icon' => 'layout-dashboard']];
@@ -109,6 +108,7 @@
         .progress-fill { height: 100%; background: var(--gradient); border-radius: 99px; }
 
         /* Forms */
+        .pending-content-badge { display:inline-flex!important;align-items:center;justify-content:center;min-width:22px;padding:2px 7px;margin-left:.4rem;border-radius:999px;background:#dc2626;color:#fff;font-size:.75rem;font-weight:700;line-height:1.4;vertical-align:middle; }
         .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem; }
         .form-grid .field.full { grid-column: 1 / -1; }
         
@@ -265,7 +265,7 @@
                         <i data-lucide="{{ $item['icon'] }}" style="width: 18px; height: 18px; opacity: 0.9;"></i>
                         <span style="flex-grow: 1;">{{ $item['label'] }}</span>
                         @if(isset($item['badge']) && $item['badge'])
-                            <span style="background: var(--wrong); color: #fff; font-size: 0.65rem; padding: 0.15rem 0.45rem; border-radius: 99px; font-weight: 700; box-shadow: 0 0 10px rgba(239, 68, 68, 0.4);">{{ $item['badge'] }}</span>
+                            <span @if($item['label'] === 'Course Management') class="pending-content-badge" title="{{ $item['badge'] }} pending content approvals" @endif style="background: var(--wrong); color: #fff; font-size: 0.65rem; padding: 0.15rem 0.45rem; border-radius: 99px; font-weight: 700; box-shadow: 0 0 10px rgba(239, 68, 68, 0.4);">{{ $item['badge'] }}</span>
                         @endif
                     </a>
                 @endforeach
@@ -539,6 +539,58 @@
         }
 
         // Shared AJAX pagination for admin data tables.
+        document.addEventListener('submit', async event => {
+            const form = event.target.closest('form[data-content-approval]');
+            if (!form) return;
+            event.preventDefault();
+            const button = form.querySelector('[type="submit"]');
+            if (button.disabled) return;
+            button.disabled = true;
+            let saved = false;
+            try {
+                const result = await fetch(form.action, {method:'POST', body:new FormData(form), credentials:'same-origin', headers:{'Accept':'text/html','X-Requested-With':'XMLHttpRequest'}});
+                if (!result.ok) throw new Error('Unable to approve this item.');
+                if (new URL(result.url).pathname.includes('/login')) throw new Error('Your session expired. Please sign in again.');
+                saved = true;
+                const response = await fetch(window.location.href, {credentials:'same-origin', cache:'no-store', headers:{'Accept':'text/html'}});
+                if (!response.ok) throw new Error('Unable to refresh approval counts.');
+                const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+                if (!page.querySelector('.admin-shell')) throw new Error('Unable to refresh approval counts.');
+                const pendingActions = new Set([...page.querySelectorAll('form[data-content-approval]')].map(item => item.action));
+                const review = document.querySelector('[data-pending-review]');
+                const updatedReview = page.querySelector('[data-pending-review]');
+                if (review && updatedReview) { updatedReview.querySelector('details').open = review.querySelector('details').open; review.replaceWith(updatedReview); }
+                else if (review) review.remove();
+                // Match links by destination, not DOM order, to keep sidebar and tab counts aligned.
+                const links = [...page.querySelectorAll('a[href]')];
+                document.querySelectorAll('a[href]').forEach(link => {
+                    const updated = links.find(item => item.getAttribute('href') === link.getAttribute('href'));
+                    if (!updated) return;
+                    const oldBadge = link.querySelector('.pending-content-badge');
+                    const newBadge = updated.querySelector('.pending-content-badge');
+                    if (oldBadge && newBadge) oldBadge.replaceWith(newBadge.cloneNode(true));
+                    else if (oldBadge) oldBadge.remove();
+                    else if (newBadge) link.append(newBadge.cloneNode(true));
+                });
+                document.querySelectorAll('[data-ajax-table]').forEach(table => {
+                    const updated = [...page.querySelectorAll('[data-ajax-table]')].find(item => item.dataset.ajaxTable === table.dataset.ajaxTable);
+                    if (updated) { table.replaceWith(updated); document.dispatchEvent(new CustomEvent('admin-table:updated', {detail:{tableId:updated.dataset.ajaxTable,element:updated}})); }
+                });
+                document.querySelectorAll('.topic-card[data-id]').forEach(card => {
+                    const updated = [...page.querySelectorAll('.topic-card[data-id]')].find(item => item.dataset.id === card.dataset.id);
+                    if (!updated) return;
+                    card.querySelector('.topic-info').innerHTML = updated.querySelector('.topic-info').innerHTML;
+                    card.querySelector('.subtopics-panel').innerHTML = updated.querySelector('.subtopics-panel').innerHTML;
+                });
+                document.querySelectorAll('form[data-content-approval]').forEach(item => {
+                    if (!pendingActions.has(item.action)) item.remove();
+                });
+                if (window.lucide) lucide.createIcons();
+                showAdminToast('Content approved. Pending counts updated.', 'success');
+            } catch (error) {
+                showAdminToast(saved ? 'Approval saved, but the list could not update. Please refresh to see the latest counts.' : error.message, 'error');
+            } finally { button.disabled = false; }
+        });
         const adminTableRequests = new Map();
         async function loadAdminTable(tableId, url, pushHistory = true) {
             adminTableRequests.get(tableId)?.abort();

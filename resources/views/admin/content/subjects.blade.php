@@ -27,6 +27,7 @@ body .subjects-catalog-table thead th,body.light-mode .subjects-catalog-table th
     <h2 style="margin:0;font-family:'Outfit',sans-serif;">{{ $course->title }}</h2>
 </div>
 
+@include('admin.partials.pending-review')
 <section class="panel">
     <div class="toolbar">
         <div><p class="panel-label">Course subjects</p><h2 class="panel-title">Subject Catalog</h2></div>
@@ -54,7 +55,10 @@ body .subjects-catalog-table thead th,body.light-mode .subjects-catalog-table th
                     </td>
                     <td style="white-space:nowrap">
                         <div class="subject-row-actions">
-                        <a href="{{ route('admin.content.topics', ['course' => $course->id, 'subject_id' => $subject->id]) }}" class="btn-primary">Manage</a>
+                        <a href="{{ route('admin.content.topics', ['course' => $course->id, 'subject_id' => $subject->id]) }}" class="btn-primary">Manage @include('admin.partials.pending-badge', ['count' => app(\App\Services\PendingContent::class)->matching($course->id, $subject->id)->count()])</a>
+                        @if(Auth::user()->hasAdminAccess() && app(\App\Services\PendingContent::class)->matching($course->id, $subject->id, 'assessments')->isNotEmpty())
+                        <a href="{{ route('admin.content.quizzes', ['course' => $course->id, 'subject_id' => $subject->id]) }}" class="btn-ghost">Assessments @include('admin.partials.pending-badge', ['count' => app(\App\Services\PendingContent::class)->matching($course->id, $subject->id, 'assessments')->count()])</a>
+                        @endif
                         <a class="btn-ghost" href="{{ route('admin.content.subjects.preview', [$course->id, $subject->id]) }}" target="_blank" rel="noopener" aria-label="Preview learner workspace" title="Preview learner workspace" style="display:inline-flex;align-items:center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></a>
                         <button type="button" class="btn-ghost edit-subject-btn" aria-label="Edit subject" title="Edit subject"
                             data-id="{{ $subject->id }}" data-code="{{ $subject->subject_code }}" data-title="{{ $subject->title }}"

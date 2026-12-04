@@ -179,9 +179,10 @@
 
 <div class="tabs">
     <a class="tab" href="{{ route('admin.content.subjects', $course->id) }}">Subjects</a>
-    <a class="tab active" href="{{ route('admin.content.topics', ['course' => $course->id, 'subject_id' => $managedSubject->id]) }}">Sections and Contents</a>
-    <a class="tab" href="{{ route('admin.content.quizzes', ['course' => $course->id, 'subject_id' => $managedSubject->id]) }}">Assessments</a>
+    <a class="tab active" href="{{ route('admin.content.topics', ['course' => $course->id, 'subject_id' => $managedSubject->id]) }}">Sections and Contents @include('admin.partials.pending-badge', ['count' => app(\App\Services\PendingContent::class)->matching($course->id, $managedSubject->id, 'contents')->count()])</a>
+    <a class="tab" href="{{ route('admin.content.quizzes', ['course' => $course->id, 'subject_id' => $managedSubject->id]) }}">Assessments @include('admin.partials.pending-badge', ['count' => app(\App\Services\PendingContent::class)->matching($course->id, $managedSubject->id, 'assessments')->count()])</a>
 </div>
+@include('admin.partials.pending-review', ['pendingArea' => 'contents'])
 
 <div class="split-grid">
     <section class="panel">
@@ -212,6 +213,7 @@
                         <div class="topic-info">
                             <h3>
                                 {{ $topic->title }}
+                                @include('admin.partials.pending-badge', ['count' => app(\App\Services\PendingContent::class)->matching($course->id, $managedSubject->id, 'contents', $topic->id)->count()])
                                 @if($topic->subject)
                                     <span class="status info" style="font-size:.7rem;padding:.15rem .5rem">{{ $topic->subject->subject_code }} — {{ $topic->subject->title }}</span>
                                 @endif
@@ -234,7 +236,7 @@
                             
                             <div class="topic-actions" onclick="event.stopPropagation()">
                                 @if($topic->status === 'pending' && $isAdmin)
-                                    <form action="{{ route('admin.content.topics.approve', ['course' => $course->id, 'topic' => $topic->id]) }}" method="POST" style="margin:0;">
+                                    <form data-content-approval action="{{ route('admin.content.topics.approve', ['course' => $course->id, 'topic' => $topic->id]) }}" method="POST" style="margin:0;">
                                         @csrf
                                         <button class="btn-primary" type="submit" style="padding: 0.3rem 0.6rem; font-size: 0.8rem; background: var(--correct); border-color: var(--correct);">Approve</button>
                                     </form>
@@ -298,7 +300,7 @@
                                         <button type="button" class="btn-ghost btn-sm" aria-haspopup="dialog" data-preview-type="pdf" data-preview-title="{{ $sub->title }}" data-preview-source="{{ route('admin.content.subtopics.preview.pdf', [$course->id, $sub->id], false) }}">Preview PDF</button>
                                     @endif
                                     @if($sub->status === 'pending' && $isAdmin)
-                                        <form action="{{ route('admin.content.subtopics.approve', ['course' => $course->id, 'subtopic' => $sub->id]) }}" method="POST" style="margin:0;">
+                                        <form data-content-approval action="{{ route('admin.content.subtopics.approve', ['course' => $course->id, 'subtopic' => $sub->id]) }}" method="POST" style="margin:0;">
                                             @csrf
                                             <button class="btn-ghost" type="submit" style="background: rgba(16,185,129,0.1); color: #10b981; border-color: rgba(16,185,129,0.3);">Approve</button>
                                         </form>

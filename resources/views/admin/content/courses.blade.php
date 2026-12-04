@@ -73,7 +73,7 @@
                         <td><strong>{{ $course->title }}</strong><small>{{ $course->description ?: 'No description' }}</small></td>
                         <td><span class="status {{ $course->approval_status === 'approved' ? 'success' : ($course->approval_status === 'rejected' ? 'danger' : 'warning') }}">{{ ucfirst($course->approval_status) }}</span></td>
                         <td><div class="course-table-actions">
-                            <a href="{{ route('admin.content.subjects', $course->id) }}" class="btn-primary">Manage Content</a>
+                            <a href="{{ route('admin.content.subjects', $course->id) }}" class="btn-primary">Manage Content @include('admin.partials.pending-badge', ['count' => app(\App\Services\PendingContent::class)->matching($course->id)->count()])</a>
                             <button class="btn-ghost" type="button" aria-label="Edit course" title="Edit course" onclick='openEditCourseModal(@json($course->id), @json($course->title), @json($course->description), @json($course->approval_status))'><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 5 5L8 21H3v-5zM13 6l5 5"/></svg></button>
                             @unless(Auth::user()->isAssistantAdmin())
                             <form action="{{ route('admin.content.courses.destroy', $course->id) }}" method="POST" onsubmit="return confirm('Delete this course?');">

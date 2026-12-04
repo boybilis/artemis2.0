@@ -56,9 +56,10 @@
 
 <div class="tabs">
     <a class="tab" href="{{ route('admin.content.subjects', $course->id) }}">Subjects</a>
-    <a class="tab" href="{{ route('admin.content.topics', ['course' => $course->id, 'subject_id' => $managedSubject->id]) }}">Sections and Contents</a>
-    <a class="tab active" href="{{ route('admin.content.quizzes', ['course' => $course->id, 'subject_id' => $managedSubject->id]) }}">Assessments</a>
+    <a class="tab" href="{{ route('admin.content.topics', ['course' => $course->id, 'subject_id' => $managedSubject->id]) }}">Sections and Contents @include('admin.partials.pending-badge', ['count' => app(\App\Services\PendingContent::class)->matching($course->id, $managedSubject->id, 'contents')->count()])</a>
+    <a class="tab active" href="{{ route('admin.content.quizzes', ['course' => $course->id, 'subject_id' => $managedSubject->id]) }}">Assessments @include('admin.partials.pending-badge', ['count' => app(\App\Services\PendingContent::class)->matching($course->id, $managedSubject->id, 'assessments')->count()])</a>
 </div>
+@include('admin.partials.pending-review', ['pendingArea' => 'assessments'])
 
 <div class="split-grid">
     <section class="panel" data-ajax-table="assessment-sets-table">
@@ -194,7 +195,7 @@
                                         data-rationale="{{ base64_encode($question->rationale ?? '') }}"
                                         aria-label="Preview question" title="Preview question"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
                                 @if($question->status === 'pending' && $isAdmin)
-                                <form action="{{ route('admin.content.quizzes.approve', ['course' => $course->id, 'quiz' => $question->id]) }}" method="POST" style="margin:0;">
+                                <form data-content-approval action="{{ route('admin.content.quizzes.approve', ['course' => $course->id, 'quiz' => $question->id]) }}" method="POST" style="margin:0;">
                                     @csrf
                                     <button type="submit" class="btn-ghost" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; color: var(--correct); border-color: var(--correct);">Approve</button>
                                 </form>
