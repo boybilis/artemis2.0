@@ -26,7 +26,7 @@
     color: inherit;
 }
 .assessment-review-status { font-size: 23px; font-weight: 900; line-height: 1; }
-.assessment-review-panel .review-blue { background: #ecfdf5; color: #166534; }
+.assessment-review-panel .review-blue { background: #19344f; color: #ffffff; }
 .assessment-review-panel .review-red { background: #fef2f2; color: #b91c1c; }
 .assessment-review-panel .review-orange { background: #fffbeb; color: #92400e; }
 .assessment-review-panel .assessment-review-item:hover { filter: brightness(.95); }
