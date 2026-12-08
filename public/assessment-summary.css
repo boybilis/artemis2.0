@@ -12,7 +12,7 @@
     width: 72px;
     min-height: 56px;
     padding: 8px;
-    border: 1px solid currentColor;
+    border: 3px solid currentColor;
     border-radius: 10px;
     font-size: 15px;
     font-weight: 700;
@@ -26,9 +26,9 @@
     color: inherit;
 }
 .assessment-review-status { font-size: 23px; font-weight: 900; line-height: 1; }
-.assessment-review-panel .review-blue { background: #19344f; color: #ffffff; }
+.assessment-review-panel .review-blue { background: #eef4f9; color: #19344f; }
 .assessment-review-panel .review-red { background: #fef2f2; color: #b91c1c; }
-.assessment-review-panel .review-orange { background: #fffbeb; color: #92400e; }
+.assessment-review-panel .review-orange { background: #fff3e9; color: #f47721; }
 .assessment-review-panel .assessment-review-item:hover { filter: brightness(.95); }
 .assessment-review-panel .assessment-review-item:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
 .assessment-review-panel .assessment-review-counts { flex-basis: 100%; padding: 0; color: inherit; background: transparent; }
