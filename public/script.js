@@ -3572,10 +3572,11 @@ function showAssessmentReview() {
     if (legend) {
         if (simulation) {
             const answeredCount = Array.from({length:quizData.length}, (_, index) => assessmentAnswerIsComplete(answersList[index])).filter(Boolean).length;
-            legend.textContent = `${answeredCount} answered · ${quizData.length - answeredCount} remaining · ${reviewQuestions.size} marked · ${quizData.length} total — ✓ Green: answered · ⚑ Yellow: marked · ○ Gray: unanswered`;
+            legend.innerHTML = `<span class="assessment-review-counts">${answeredCount} answered · ${quizData.length - answeredCount} remaining · ${reviewQuestions.size} marked · ${quizData.length} total</span>`;
         } else {
-            legend.innerHTML = '<span class="review-orange">Marked for review</span><span class="review-red">No answer</span><span class="review-blue">Answered</span>';
+            legend.innerHTML = '';
         }
+        legend.insertAdjacentHTML('beforeend', '<span class="review-blue">✓ Answered</span><span class="review-red">✕ No answer</span><span class="review-orange">! Marked for review</span>');
     }
     Array.from({length:quizData.length}, (_, index) => quizData[index]).forEach((question, index) => {
         const answered = assessmentAnswerIsComplete(answersList[index]);
@@ -3585,12 +3586,9 @@ function showAssessmentReview() {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = `assessment-review-item ${statusClass}`;
-        if (simulation) {
-            button.textContent = `${index + 1} ${marked ? '⚑' : answered ? '✓' : '○'}`;
-            button.setAttribute('aria-label', `Question ${index + 1}, ${answered ? 'answered' : 'unanswered'}${marked ? ', marked for review' : ''}`);
-        } else {
-            button.innerHTML = `<span class="assessment-review-number">${index + 1}</span><span class="assessment-review-copy"><strong>${statusText}</strong><span>${String(question?.question || 'Question').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]))}</span></span>`;
-        }
+        button.innerHTML = `<span class="assessment-review-number" aria-hidden="true">${index + 1}</span><span class="assessment-review-status" aria-hidden="true">${marked ? '!' : answered ? '✓' : '✕'}</span>`;
+        button.setAttribute('aria-label', `Question ${index + 1}, ${answered ? 'answered' : 'no answer'}${marked ? ', marked for review' : ''}`);
+        button.title = `Question ${index + 1}: ${statusText}`;
         button.addEventListener('click', () => {
             assessmentReviewActive = false;
             editingQuestionFromReview = true;
