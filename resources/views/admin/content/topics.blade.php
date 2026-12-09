@@ -311,6 +311,9 @@
                                         data-custom-type-id="{{ $sub->custom_assessment_type_id }}"
                                         data-title="{{ $sub->title }}"
                                         data-instructions="{{ $sub->instructions }}"
+                                        data-requires-password="{{ $sub->assessment_requires_password ? '1' : '0' }}"
+                                        data-pass-message="{{ $sub->assessment_pass_message }}"
+                                        data-fail-message="{{ $sub->assessment_fail_message }}"
                                         data-zoom-url="{{ $sub->zoom_url }}"
                                         data-zoom-description="{{ $sub->zoom_description }}"
                                         data-zoom-starts-at="{{ $sub->zoom_starts_at?->format('Y-m-d\TH:i') }}"
@@ -476,13 +479,7 @@
                         <label for="add_sub_instructions">Assessment instructions</label>
                         <textarea id="add_sub_instructions" name="instructions" rows="5" placeholder="Instructions shown before the learner starts the assessment"></textarea>
                     </div>
-                    <div class="field" id="add_sub_attempts_field" style="display:none;margin-top:1rem">
-                        <label id="add_sub_attempts_label" for="add_sub_max_attempts">Maximum allowed tries</label>
-                        <select id="add_sub_max_attempts" name="maximum_attempts">
-                            <option value="">Unlimited</option>
-                            @foreach([1,2,3,4,5] as $attempt)<option value="{{ $attempt }}">{{ $attempt }}</option>@endforeach
-                        </select>
-                    </div>
+                    @include('admin.content.partials.assessment-content-settings', ['prefix'=>'add'])
                 </div>
                 <div id="add_sub_lesson_fields">
                     <div class="field"><label for="add_sub_text">Text Content</label><textarea id="add_sub_text" name="text_body" rows="12" maxlength="15000" placeholder="Type or paste your paragraphs here"></textarea></div>
@@ -539,7 +536,7 @@
                 <div class="field"><label for="edit_sub_type">Content type</label><span class="subtopic-type-select"><select id="edit_sub_type" name="content_type" required onchange="syncSubtopicFields('edit')"><option value="text">Text Content</option><option value="video">Videos</option><option value="reading">Readings/Handouts</option><option value="subtopic" hidden>Legacy Subtopic</option><option value="zoom_link">Zoom Link</option><option value="pre_test">Pre-test</option><option value="post_test">Post-test</option><option value="practice_test">Practice Test</option><option value="mock_exam">Mock Exam</option>@foreach($customAssessmentTypes as $customType)<option value="custom:{{ $customType->id }}">{{ $customType->name }}</option>@endforeach</select></span></div>
                 <div id="edit_sub_assessment_fields" style="display:none">
                     <div class="field"><label for="edit_sub_instructions">Assessment instructions</label><textarea id="edit_sub_instructions" name="instructions" rows="5"></textarea></div>
-                    <div class="field" id="edit_sub_attempts_field" style="display:none;margin-top:1rem"><label id="edit_sub_attempts_label" for="edit_sub_max_attempts">Maximum allowed tries</label><select id="edit_sub_max_attempts" name="maximum_attempts"><option value="">Unlimited</option>@foreach([1,2,3,4,5] as $attempt)<option value="{{ $attempt }}">{{ $attempt }}</option>@endforeach</select></div>
+                    @include('admin.content.partials.assessment-content-settings', ['prefix'=>'edit'])
                 </div>
                 <div id="edit_sub_lesson_fields">
                 <div class="field"><label for="edit_sub_text">Text Content</label><textarea id="edit_sub_text" name="text_body" rows="12" maxlength="15000"></textarea></div>
@@ -635,7 +632,11 @@
         document.getElementById('add_sub_type').value        = 'text';
         document.getElementById('add_sub_text').value        = '';
         document.getElementById('add_sub_instructions').value = '';
-        document.getElementById('add_sub_max_attempts').value = '';
+        document.getElementById('add_sub_requires_password').checked = false;
+        document.getElementById('add_sub_access_password').value = '';
+        document.getElementById('add_sub_pass_message').value = '';
+        document.getElementById('add_sub_fail_message').value = '';
+        syncAssessmentAccessFields('add');
         ['zoom_title','zoom_url','zoom_description','zoom_starts_at','zoom_ends_at'].forEach(field => { const element=document.getElementById('add_sub_'+field); if(element) element.value=''; });
         syncSubtopicFields('add');
         openModal('addSubtopicModal');
@@ -665,8 +666,12 @@
             document.getElementById('edit_sub_sort').value   = sort || '';
             document.getElementById('edit_sub_type').value = type;
             document.getElementById('edit_sub_instructions').value = btn.dataset.instructions || '';
+            document.getElementById('edit_sub_requires_password').checked = btn.dataset.requiresPassword === '1';
+            document.getElementById('edit_sub_access_password').value = '';
+            document.getElementById('edit_sub_pass_message').value = btn.dataset.passMessage || '';
+            document.getElementById('edit_sub_fail_message').value = btn.dataset.failMessage || '';
+            syncAssessmentAccessFields('edit');
             document.getElementById('edit_sub_text').value = type === 'text' ? btn.dataset.instructions : '';
-            document.getElementById('edit_sub_max_attempts').value = btn.dataset.maximumAttempts || '';
             document.getElementById('edit_sub_zoom_title').value = title || '';
             document.getElementById('edit_sub_zoom_url').value = btn.dataset.zoomUrl || '';
             document.getElementById('edit_sub_zoom_description').value = btn.dataset.zoomDescription || '';
@@ -686,25 +691,24 @@
             openModal('editSubtopicModal');
     });
 
+    function syncAssessmentAccessFields(prefix) {
+        const enabled = document.getElementById(prefix + '_sub_requires_password').checked;
+        document.getElementById(prefix + '_sub_password_field').style.display = enabled ? '' : 'none';
+        document.getElementById(prefix + '_sub_access_password').disabled = !enabled;
+    }
+
     function syncSubtopicFields(prefix) {
         const type = document.getElementById(prefix + '_sub_type').value;
         const isLesson = ['subtopic', 'text', 'video', 'reading'].includes(type);
         const isZoom = type === 'zoom_link';
         const lessonFields = document.getElementById(prefix + '_sub_lesson_fields');
         const assessmentFields = document.getElementById(prefix + '_sub_assessment_fields');
-        const attemptsField = document.getElementById(prefix + '_sub_attempts_field');
-        const attemptsLabel = document.getElementById(prefix + '_sub_attempts_label');
-        const attemptsSelect = document.getElementById(prefix + '_sub_max_attempts');
         const title = document.getElementById(prefix + '_sub_title');
         const instructions = document.getElementById(prefix + '_sub_instructions');
         const zoomFields = document.getElementById(prefix + '_sub_zoom_fields');
         lessonFields.style.display = isLesson ? '' : 'none';
         zoomFields.style.display = isZoom ? '' : 'none';
         assessmentFields.style.display = (!isLesson && !isZoom) ? '' : 'none';
-        const allowsAttemptSelection = type.startsWith('custom:') || ['post_test', 'practice_test', 'mock_exam'].includes(type);
-        attemptsField.style.display = allowsAttemptSelection ? 'block' : 'none';
-        attemptsSelect.disabled = !allowsAttemptSelection;
-        if (attemptsLabel) attemptsLabel.textContent = type === 'post_test' ? 'Maximum allowed Post-test tries' : 'Maximum allowed tries';
         title.required = isLesson || isZoom;
         instructions.required = !isLesson && !isZoom;
         instructions.disabled = isLesson || isZoom;

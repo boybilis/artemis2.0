@@ -228,7 +228,13 @@ class ExamController extends Controller
             ->where('status', 'approved');
         $previous = QuizAttempt::where('user_id', $user->id)->where('course_id', $course->id)->where('batch_id', $batch->id)->where('subtopic_id', $item->id)->latest('id')->first();
         $retake = app(\App\Services\AssessmentRetake::class);
-        if ($request->boolean('retake_options')) return response()->json(['success' => true] + $retake->options($questionQuery, $previous));
+        if ($request->boolean('retake_options')) return response()->json(['success' => true, 'requiresAccessPassword'=>(bool) $item->assessment_requires_password] + $retake->options($questionQuery, $previous))->header('Cache-Control', 'private, no-store');
+        if ($item->assessment_requires_password) {
+            $request->validate(['access_password'=>'nullable|string|max:128']);
+            if (!$request->isMethod('post') || !$item->assessment_password_hash || !\Illuminate\Support\Facades\Hash::check((string) $request->input('access_password', ''), $item->assessment_password_hash)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['access_password'=>'Enter the correct test access password to start this assessment.']);
+            }
+        }
         $questions = $retake->select($questionQuery, $item->assessment_question_count, $previous, (string) $request->query('retake_mode', 'new'));
         if ($questions->isEmpty()) return response()->json(['success' => false, 'message' => 'No approved questions are available for this assessment.'], 422);
         session()->put("subtopic_exam_{$user->id}_{$batch->id}_{$item->id}", $questions->pluck('id')->all());
@@ -270,7 +276,7 @@ class ExamController extends Controller
         $passingRatio = ((float) ($item->passing_percentage ?? 80)) / 100;
         $passed = $possible > 0 && ($earned / $possible) >= $passingRatio;
         $attempt = QuizAttempt::create(['user_id'=>$user->id,'course_id'=>$course->id,'batch_id'=>$batch->id,'topic_id'=>$item->topic_id,'subtopic_id'=>$item->id,'assessment_type'=>$item->content_type,'score'=>$score,'total'=>count($ids),'points_earned'=>$earned,'points_possible'=>$possible,'passed'=>$passed,'review_data'=>$reviewQuestions]);
-        return response()->json(['success'=>true,'passed'=>$passed,'score'=>$earned,'total'=>$possible,'attemptsUsed'=>$used+1,'maximumAttempts'=>$limit,'questions'=>\App\Models\QuestionFlag::reviewQuestions($attempt, 'assessment'),'incorrectQuestions'=>$incorrectQuestions]);
+        return response()->json(['success'=>true,'passed'=>$passed,'resultMessage'=>$passed ? $item->assessment_pass_message : $item->assessment_fail_message,'score'=>$earned,'total'=>$possible,'attemptsUsed'=>$used+1,'maximumAttempts'=>$limit,'questions'=>\App\Models\QuestionFlag::reviewQuestions($attempt, 'assessment'),'incorrectQuestions'=>$incorrectQuestions]);
     }
 
     public function getQuestions(Request $request, $courseId)
@@ -482,7 +488,7 @@ class ExamController extends Controller
         $batch = $this->activeBatch($user->id, $course->id);
         $attempt = QuizAttempt::where('user_id',$user->id)->where('course_id',$course->id)->where('batch_id',$batch->id)->where('subtopic_id',$item->id)->latest('id')->firstOrFail();
         $questions = collect(\App\Models\QuestionFlag::reviewQuestions($attempt, 'assessment'))->map(fn ($item) => array_merge(['correct'=>false], $item))->values()->all();
-        return response()->json(['success'=>true,'passed'=>(bool)$attempt->passed,'score'=>(float)($attempt->points_earned ?? $attempt->score),'total'=>(float)($attempt->points_possible ?? $attempt->total),'questions'=>$questions,'incorrectQuestions'=>collect($questions)->where('correct',false)->values()->all(),'reviewAvailable'=>$attempt->review_data !== null]);
+        return response()->json(['success'=>true,'passed'=>(bool)$attempt->passed,'resultMessage'=>$attempt->passed ? $item->assessment_pass_message : $item->assessment_fail_message,'score'=>(float)($attempt->points_earned ?? $attempt->score),'total'=>(float)($attempt->points_possible ?? $attempt->total),'questions'=>$questions,'incorrectQuestions'=>collect($questions)->where('correct',false)->values()->all(),'reviewAvailable'=>$attempt->review_data !== null]);
     }
 
     public function mockExamSummary($courseId)

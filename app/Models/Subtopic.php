@@ -15,6 +15,10 @@ class Subtopic extends Model
         'custom_assessment_type_id',
         'title',
         'instructions',
+        'assessment_requires_password',
+        'assessment_password_hash',
+        'assessment_pass_message',
+        'assessment_fail_message',
         'zoom_url',
         'zoom_description',
         'zoom_starts_at',
@@ -32,7 +36,8 @@ class Subtopic extends Model
         'status',
     ];
 
-    protected $casts = ['zoom_starts_at' => 'datetime', 'zoom_ends_at' => 'datetime'];
+    protected $hidden = ['assessment_password_hash'];
+    protected $casts = ['assessment_requires_password' => 'boolean', 'zoom_starts_at' => 'datetime', 'zoom_ends_at' => 'datetime'];
 
     public function topic()
     {

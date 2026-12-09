@@ -10,7 +10,8 @@ function resetCourseRetake(button) {
 async function prepareCourseRetake(button, url) {
     if (!button) return;
     resetCourseRetake(button);
-    const control = {url, ready: false, select: null};
+    const control = {url, ready: false, select: null, password: null};
+    const updateStart = () => { button.disabled = Boolean(control.starting || (control.select && !control.select.value) || (control.password && !control.password.value)); };
     courseRetakeControls.set(button, control);
     button.disabled = true;
     try {
@@ -37,10 +38,24 @@ async function prepareCourseRetake(button, url) {
             const anchor = button.closest('.assessment-action-buttons') || button;
             anchor.before(field);
             control.select = select;
-            select.addEventListener('change', () => { button.disabled = !select.value; });
+            select.addEventListener('change', updateStart);
+        }
+        if (options.requiresAccessPassword) {
+            const field = document.createElement('div');
+            field.className = 'course-retake-options';
+            const label = document.createElement('label');
+            label.textContent = 'Test access password';
+            const input = document.createElement('input');
+            input.type = 'password'; input.maxLength = 128; input.autocomplete = 'off'; input.required = true;
+            input.setAttribute('aria-label', 'Test access password');
+            label.appendChild(input); field.appendChild(label);
+            field.addEventListener('click', event => event.stopPropagation());
+            (button.closest('.assessment-action-buttons') || button).before(field);
+            control.password = input;
+            input.addEventListener('input', updateStart);
         }
         control.ready = true;
-        button.disabled = Boolean(control.select && !control.select.value);
+        updateStart();
     } catch (error) {
         // Keep Start disabled on failed checks; do not accidentally start an unconfigured retake.
         console.error('Could not load assessment retake options', error);
@@ -53,8 +68,9 @@ async function requestCourseAssessment(url, button) {
         await prepareCourseRetake(button, url);
         control = courseRetakeControls.get(button);
     }
-    if (!control?.ready || (control.select && !control.select.value)) {
+    if (!control?.ready || (control.select && !control.select.value) || (control.password && !control.password.value)) {
         control?.select?.focus();
+        if (control?.password && !control.password.value) control.password.focus();
         return null;
     }
     const mode = control.select?.value || 'new';
@@ -62,9 +78,11 @@ async function requestCourseAssessment(url, button) {
     control.starting = true;
     button.disabled = true;
     try {
-        return await apiRequest(`${url}${url.includes('?') ? '&' : '?'}retake_mode=${mode}`);
+        const result = await apiRequest(`${url}${url.includes('?') ? '&' : '?'}retake_mode=${mode}`, control.password ? 'POST' : 'GET', control.password ? {access_password:control.password.value} : null);
+        if (control.password) control.password.value = '';
+        return result;
     } finally {
         control.starting = false;
-        if (courseRetakeControls.get(button) === control) button.disabled = Boolean(control.select && !control.select.value);
+        if (courseRetakeControls.get(button) === control) button.disabled = Boolean((control.select && !control.select.value) || (control.password && !control.password.value));
     }
 }

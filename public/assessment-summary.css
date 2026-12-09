@@ -36,3 +36,5 @@
 .course-retake-options label { display: block; color: var(--text, #19344f); font-weight: 700; }
 .course-retake-options select { display: block; width: 100%; margin-top: .5rem; padding: .8rem; border: 1px solid #9db1c4; border-radius: 10px; background: var(--surface-solid, #fff); color: var(--text, #19344f); font: inherit; }
 .course-retake-options p { margin: .5rem 0 0; font-size: .85rem; line-height: 1.5; color: var(--text-muted, #64748b); }
+.course-retake-options input { width: 100%; box-sizing: border-box; margin-top: .5rem; padding: .8rem; border: 1px solid #9db1c4; border-radius: 10px; background: var(--surface-solid, #fff); color: var(--text, #19344f); font: inherit; }
+#assessment-summary-message { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }

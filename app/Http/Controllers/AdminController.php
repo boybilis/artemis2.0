@@ -906,6 +906,7 @@ class AdminController extends Controller
         $course = Course::findOrFail($courseId);
         $data = $request->validate([
             'assessment_scope' => 'required|in:topic,subtopic',
+            'maximum_attempts' => 'nullable|integer|in:1,2,3,4,5',
             'assessment_id' => 'required|integer',
             'passing_percentage' => 'required|integer|min:1|max:100',
             'timing_mode' => 'nullable|in:unlimited,timed',
@@ -924,9 +925,11 @@ class AdminController extends Controller
             $label = $assessment->title . ' Topic Quiz';
         } else {
             $assessment = Subtopic::whereHas('topic', fn ($query) => $query->where('course_id', $course->id))->findOrFail($data['assessment_id']);
-            abort_unless(in_array($assessment->content_type, ['pre_test','post_test','practice_test'], true), 422);
+            abort_unless(in_array($assessment->content_type, ['pre_test','post_test','practice_test','mock_exam'], true), 422);
             $assessment->update([
                 'passing_percentage' => $data['passing_percentage'],
+                'maximum_attempts' => $assessment->content_type === 'pre_test' ? 1
+                    : (array_key_exists('maximum_attempts', $data) ? $data['maximum_attempts'] : $assessment->maximum_attempts),
                 'assessment_time_limit_minutes' => array_key_exists('timing_mode', $data)
                     ? ($data['timing_mode'] === 'timed' ? $data['time_limit_minutes'] : null)
                     : $assessment->assessment_time_limit_minutes,
@@ -934,8 +937,9 @@ class AdminController extends Controller
             ]);
             $label = $assessment->title;
         }
-        AuditLog::create(['user_id'=>Auth::id(),'action'=>'Assessment Pass Rule Updated','description'=>"Updated {$label} passing score to {$data['passing_percentage']}% in {$course->title}.",'ip_address'=>$request->ip()]);
-        return back()->with('success', 'Assessment passing percentage updated successfully.');
+        $attemptRule = $data['assessment_scope'] === 'subtopic' ? ' Maximum attempts: ' . ($assessment->maximum_attempts ?? 'Unlimited') . '.' : '';
+        AuditLog::create(['user_id'=>Auth::id(),'action'=>'Assessment Rules Updated','description'=>"Updated {$label} passing score to {$data['passing_percentage']}% in {$course->title}.{$attemptRule}",'ip_address'=>$request->ip()]);
+        return back()->with('success', 'Assessment rules updated successfully.');
     }
 
     // ─── COURSE CRUD ──────────────────────────────────────────────
@@ -1245,7 +1249,7 @@ class AdminController extends Controller
             ->leftJoin('subjects', 'subjects.id', '=', 'topics.subject_id')
             ->where('topics.course_id', $course->id)
             ->where('topics.subject_id', $managedSubject->id)
-            ->whereIn('subtopics.content_type', ['pre_test', 'post_test', 'practice_test'])
+            ->whereIn('subtopics.content_type', ['pre_test', 'post_test', 'practice_test', 'mock_exam'])
             ->select([
                 DB::raw("'subtopic' as scope"), 'subtopics.id', 'subtopics.title',
                 'subtopics.content_type', 'subjects.subject_code', 'topics.title as topic_title',
@@ -1500,11 +1504,32 @@ class AdminController extends Controller
         return $format;
     }
 
+    private function assessmentContentSettings(Request $request, ?Subtopic $sub = null): array
+    {
+        if (!in_array($request->input('content_type'), ['pre_test','post_test','practice_test','mock_exam'], true)) return [];
+        $validated = $request->validate([
+            'assessment_requires_password' => 'sometimes|boolean',
+            'assessment_access_password' => 'nullable|string|min:4|max:128',
+            'assessment_pass_message' => 'nullable|string|max:5000',
+            'assessment_fail_message' => 'nullable|string|max:5000',
+        ]);
+        $required = $request->exists('assessment_requires_password') ? $request->boolean('assessment_requires_password') : (bool) $sub?->assessment_requires_password;
+        $hash = $sub?->assessment_password_hash;
+        if ($required && $request->filled('assessment_access_password')) $hash = \Illuminate\Support\Facades\Hash::make($validated['assessment_access_password']);
+        if ($required && !$hash) throw \Illuminate\Validation\ValidationException::withMessages(['assessment_access_password'=>'Set a test access password when enabling password protection.']);
+        $data = ['assessment_requires_password'=>$required, 'assessment_password_hash'=>$required ? $hash : null];
+        foreach (['assessment_pass_message','assessment_fail_message'] as $field) {
+            if (array_key_exists($field, $validated)) $data[$field] = $validated[$field];
+        }
+        return $data;
+    }
+
     public function storeSubtopic(Request $request, $course_id)
     {
         $course = Course::findOrFail($course_id);
         $customType = $this->normalizeCustomContentType($request);
         $format = $this->normalizeSubtopicFormat($request);
+        $assessmentSettings = $this->assessmentContentSettings($request);
         $request->validate([
             'topic_id'    => ['required', \Illuminate\Validation\Rule::exists('topics', 'id')->where('course_id', $course->id)],
             'content_type' => 'required|in:subtopic,pre_test,post_test,practice_test,mock_exam',
@@ -1532,6 +1557,7 @@ class AdminController extends Controller
         $contentType = $request->input('content_type');
         $assessmentTitles = ['pre_test' => 'Pre-test', 'post_test' => 'Post-test', 'practice_test' => 'Practice Test', 'mock_exam' => 'Mock Exam'];
         $data = [
+            ...$assessmentSettings,
             'topic_id'   => $request->input('topic_id'),
             'custom_assessment_type_id' => $customType?->id,
             'content_type' => $contentType,
@@ -1579,6 +1605,7 @@ class AdminController extends Controller
         $course = Course::findOrFail($course_id);
         $sub = Subtopic::whereHas('topic', fn ($query) => $query->where('course_id', $course->id))->findOrFail($id);
         $customType = $this->normalizeCustomContentType($request, $sub);
+        $assessmentSettings = $this->assessmentContentSettings($request, $sub);
         if ($sub->custom_assessment_type_id && $request->input('content_type') !== 'practice_test') {
             throw \Illuminate\Validation\ValidationException::withMessages(['content_type' => 'A custom assessment must remain an assessment. Create a separate item for other content.']);
         }
@@ -1614,6 +1641,12 @@ class AdminController extends Controller
             'zoom_starts_at' => $contentType === 'zoom_link' ? $request->input('zoom_starts_at') : null,
             'zoom_ends_at' => $contentType === 'zoom_link' ? $request->input('zoom_ends_at') : null,
         ];
+
+        // Content edits no longer submit attempt rules; retain the saved assessment limit.
+        $data = array_merge($data, $assessmentSettings);
+        if (in_array($contentType, ['post_test', 'practice_test', 'mock_exam'], true) && !$request->exists('maximum_attempts')) {
+            $data['maximum_attempts'] = $sub->maximum_attempts;
+        }
 
         if ($contentType !== 'subtopic') {
             $data['documentation_path'] = null;

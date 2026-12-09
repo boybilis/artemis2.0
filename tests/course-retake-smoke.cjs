@@ -19,8 +19,9 @@ class Element {
 (async () => {
     let options = {success:true, hasPreviousAttempt:false, sameSetAvailable:false};
     const calls = [];
+    const requests = [];
     const context = {document:{createElement:tag => new Element(tag)}, console,
-        apiRequest:async url => { calls.push(url); return url.includes('retake_options') ? options : {success:true, questions:[]}; }};
+        apiRequest:async (url, method, data) => { calls.push(url); requests.push({url,method,data}); return url.includes('retake_options') ? options : {success:true, questions:[]}; }};
     vm.createContext(context);
     vm.runInContext(fs.readFileSync('public/course-retake.js', 'utf8'), context);
     const parent = new Element();
@@ -53,5 +54,19 @@ class Element {
     assert.equal(parent.querySelectorAll().length, 1);
     context.resetCourseRetake(button);
     assert.equal(parent.querySelectorAll().length, 0);
+    options = {success:true, hasPreviousAttempt:false, requiresAccessPassword:true};
+    await context.prepareCourseRetake(button, url);
+    const password = parent.children[0].children[0].children[0];
+    assert.equal(password.type, 'password');
+    assert.equal(button.disabled, true);
+    assert.equal(await context.requestCourseAssessment(url, button), null);
+    password.value = 'test-access'; password.events.input();
+    assert.equal(button.disabled, false);
+    await context.requestCourseAssessment(url, button);
+    assert.equal(requests.at(-1).method, 'POST');
+    assert.equal(requests.at(-1).data.access_password, 'test-access');
+    assert.ok(!requests.at(-1).url.includes('test-access'));
+    assert.equal(password.value, '');
+    assert.equal(button.disabled, true);
     console.log('Passed course retake dropdown, required selection, same/new requests, legacy fallback and cleanup.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

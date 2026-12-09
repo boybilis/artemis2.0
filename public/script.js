@@ -3727,6 +3727,8 @@ function assessmentDisplayScore(data) {
     return {score,total,percentage:total > 0 ? Math.round(score / total * 100) : 0};
 }
 function showAssessmentSummary(data, continueAction) {
+    const message = $('assessment-summary-message');
+    if (message) { message.textContent = data.resultMessage || ''; message.hidden = !data.resultMessage; }
     assessmentSummaryContinueAction = continueAction;
     const activeAssessmentTitle = $('quiz-assessment-title')?.dataset.examTitle || $('quiz-assessment-title')?.textContent?.trim() || 'Assessment';
     const summaryAssessmentTitle = $('assessment-summary-assessment-title');

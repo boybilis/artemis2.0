@@ -94,7 +94,7 @@
                                 @if($set->scope === 'mock')
                                     <button type="button" class="status info mock-settings-badge mock-exam-settings-badge" onclick="openModal('mockExamSettingsModal')">{{ $set->maximum_attempts ? $set->maximum_attempts . ' maximum tries' : 'Unlimited tries' }} · Modify</button>
                                 @else
-                                    <button type="button" class="status info mock-settings-badge assessment-pass-rule-badge" data-scope="{{ $set->scope }}" data-id="{{ $set->id }}" data-label="{{ $setLabel }}" data-percentage="{{ $set->passing_percentage }}" data-time-limit="{{ $set->time_limit_minutes ?: '' }}" data-question-count="{{ $set->question_limit ?: $set->question_count }}">Edit assessment rules</button>
+                                    <button type="button" class="status info mock-settings-badge assessment-pass-rule-badge" data-scope="{{ $set->scope }}" data-content-type="{{ $set->content_type }}" data-maximum-attempts="{{ $set->maximum_attempts }}" data-id="{{ $set->id }}" data-label="{{ $setLabel }}" data-percentage="{{ $set->passing_percentage }}" data-time-limit="{{ $set->time_limit_minutes ?: '' }}" data-question-count="{{ $set->question_limit ?: $set->question_count }}">Edit assessment rules</button>
                                 @endif
                             </td>
                             <td><span class="status info">Instructor defined</span></td>
@@ -138,11 +138,12 @@
             <p id="pass_rule_assessment_label" style="margin:0 0 1.25rem;font-weight:700"></p>
             <div class="field"><label for="pass_rule_percentage">Passing percentage</label><div style="display:flex;align-items:center;gap:.65rem"><input id="pass_rule_percentage" type="number" name="passing_percentage" min="1" max="100" step="1" value="80" required><strong>%</strong></div></div>
             <div class="field" style="margin-top:1rem"><label for="pass_rule_question_count">Number of questions per attempt</label><input id="pass_rule_question_count" type="number" name="question_count" min="1" max="5000" value="1" required><small>Selected evenly from Easy, Average, and Difficult questions.</small></div>
+            <div class="field" id="pass_rule_attempts_field" style="margin-top:1rem"><label for="pass_rule_maximum_attempts">Maximum allowed attempts</label><select id="pass_rule_maximum_attempts" name="maximum_attempts"><option value="">Unlimited</option>@foreach([1,2,3,4,5] as $attempt)<option value="{{ $attempt }}">{{ $attempt }}</option>@endforeach</select><small id="pass_rule_attempts_help">Includes the first attempt and all retakes.</small></div>
             <p class="muted" style="margin:.75rem 0 0;font-size:.78rem;line-height:1.5">The default is 80%. This rule is used when the learner's scored submission is evaluated.</p>
             <div class="field" style="margin-top:1rem"><label for="pass_rule_timing_mode">Time limit</label><select id="pass_rule_timing_mode" name="timing_mode" onchange="syncAssessmentTimingField('pass_rule')"><option value="unlimited">No time limit</option><option value="timed">Timed exam</option></select></div>
             <div class="field" id="pass_rule_time_limit_field" style="display:none;margin-top:1rem"><label for="pass_rule_time_limit_minutes">Minutes to complete</label><input id="pass_rule_time_limit_minutes" type="number" name="time_limit_minutes" min="1" max="1440" step="1" placeholder="Example: 30"></div>
         </div>
-        <div class="admin-modal-footer"><button type="button" class="btn-ghost" onclick="closeModal('assessmentPassRuleModal')">Cancel</button><button type="submit" class="btn-primary">Save Pass Rule</button></div>
+        <div class="admin-modal-footer"><button type="button" class="btn-ghost" onclick="closeModal('assessmentPassRuleModal')">Cancel</button><button type="submit" class="btn-primary">Save Assessment Rules</button></div>
     </form>
 </div>
 
@@ -590,6 +591,12 @@
             document.getElementById('pass_rule_assessment_label').textContent = button.dataset.label;
             document.getElementById('pass_rule_percentage').value = button.dataset.percentage || '80';
             document.getElementById('pass_rule_question_count').value = button.dataset.questionCount || '1';
+            const preTest = button.dataset.contentType === 'pre_test';
+            const attemptsSelect = document.getElementById('pass_rule_maximum_attempts');
+            document.getElementById('pass_rule_attempts_field').hidden = button.dataset.scope !== 'subtopic';
+            attemptsSelect.disabled = preTest || button.dataset.scope !== 'subtopic';
+            attemptsSelect.value = preTest ? '1' : (button.dataset.maximumAttempts || '');
+            document.getElementById('pass_rule_attempts_help').textContent = preTest ? 'Pre-tests allow one attempt.' : 'Includes the first attempt and all retakes.';
             const timeLimit = button.dataset.timeLimit || '';
             document.getElementById('pass_rule_timing_mode').value = timeLimit ? 'timed' : 'unlimited';
             document.getElementById('pass_rule_time_limit_minutes').value = timeLimit;

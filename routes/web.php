@@ -91,6 +91,7 @@ Route::prefix('api')->group(function () {
         Route::post('/courses/{course}/exam/submit', [ExamController::class, 'submit']);
         Route::get('/courses/{course}/exam/summary', [ExamController::class, 'mockExamSummary']);
         Route::get('/courses/{course}/subtopics/{subtopic}/assessment/questions', [ExamController::class, 'getSubtopicQuestions']);
+        Route::post('/courses/{course}/subtopics/{subtopic}/assessment/questions', [ExamController::class, 'getSubtopicQuestions'])->middleware('throttle:10,1');
         Route::post('/courses/{course}/subtopics/{subtopic}/assessment/submit', [ExamController::class, 'submitSubtopic']);
         Route::get('/courses/{course}/subtopics/{subtopic}/assessment/summary', [ExamController::class, 'subtopicSummary']);
         Route::get('/courses/{course}/certificate', [ExamController::class, 'getCertificate']);
