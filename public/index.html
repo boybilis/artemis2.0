@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="style.css?v=205" />
     <link rel="stylesheet" href="test-bank-v2.css?v=52" />
     <link rel="stylesheet" href="assessment-summary.css?v=4" />
+    <link rel="stylesheet" href="learner-settings.css?v=1" />
     <link rel="stylesheet" href="course-subject-cards.css?v=5" />
         <link rel="stylesheet" href="branding.css?v=6" />
         <link rel="stylesheet" href="video-watermark.css?v=4" />
@@ -373,26 +374,30 @@
                 <button type="button" id="confirm-start-mock-exam" class="btn-primary" style="width:100%">Start Mock Exam</button>
             </div>
 
-            <div id="modal-learner-settings" class="modal hidden">
-                <button class="modal-close" data-close><i data-lucide="x"></i></button>
-                <div class="auth-logo"><span class="gra-brand gra-brand--auth"><span class="gra-brand-image"><img src="/images/gra-test-prep-logo.png" alt="GRA Test Prep" width="1080" height="1080"></span><small class="gra-brand-powered" aria-label="Powered by Artemis360"><span>Powered by</span><strong>Artemis360</strong></small></span></div>
-                <h2>Account Settings</h2>
+            <div id="modal-learner-settings" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="learner-settings-title">
+                <button class="modal-close" data-close aria-label="Close account settings"><i data-lucide="x"></i></button>
+                <p class="section-label">Account</p>
+                <h2 id="learner-settings-title">Account Settings</h2>
                 <p class="auth-sub">Update your profile, contact information, or account password.</p>
-                <div class="field">
+                <div class="learner-settings-layout">
+                <div class="field learner-settings-photo">
                     <div class="learner-profile-picture"><img id="settings-profile-picture" alt="Your profile picture" hidden><span id="settings-profile-placeholder">No photo</span></div>
                     <label for="settings-profile-picture-file">Upload profile picture</label>
                     <input id="settings-profile-picture-file" type="file" accept="image/jpeg,image/png,image/webp">
                     <small>JPG, PNG, or WebP. Up to 2 MB.</small>
                     <button type="button" id="save-learner-picture" class="btn-ghost" disabled>Save Profile Picture</button>
                 </div>
+                <div class="learner-settings-details">
                 <div class="field"><label for="settings-first-name">First name</label><input id="settings-first-name" autocomplete="given-name" maxlength="255"></div>
                 <div class="field"><label for="settings-last-name">Last name</label><input id="settings-last-name" autocomplete="family-name" maxlength="255"></div>
                 <div class="field"><label for="settings-email">Email Address</label><input type="email" id="settings-email" autocomplete="email"></div>
                 <div class="field"><label for="settings-phone">Contact Number</label><input type="tel" id="settings-phone" autocomplete="tel"></div>
-                <div class="field"><label for="settings-current-password">Current Password</label><input type="password" id="settings-current-password" autocomplete="current-password"><small>Required when changing your email or password.</small></div>
+                <div class="field learner-settings-full"><label for="settings-current-password">Current Password</label><input type="password" id="settings-current-password" autocomplete="current-password"><small>Required when changing your email or password.</small></div>
                 <div class="field"><label for="settings-new-password">New Password</label><input type="password" id="settings-new-password" minlength="8" autocomplete="new-password" placeholder="Leave blank to keep your password"></div>
                 <div class="field"><label for="settings-password-confirmation">Confirm New Password</label><input type="password" id="settings-password-confirmation" minlength="8" autocomplete="new-password"></div>
-                <button type="button" id="save-learner-settings" class="btn-primary btn-full" style="margin-top:1rem">Save Settings</button>
+                <button type="button" id="save-learner-settings" class="btn-primary btn-full learner-settings-full">Save Settings</button>
+                </div>
+                </div>
             </div>
             <div id="modal-email-change-code" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="email-change-code-title">
                 <button class="modal-close" data-close><i data-lucide="x"></i></button>
