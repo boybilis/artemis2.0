@@ -210,6 +210,8 @@
         }
     </style>
 <link rel="stylesheet" href="{{ asset('branding.css') }}?v=6"><link rel="stylesheet" href="{{ asset('brand-palette.css') }}?v=1"><link rel="stylesheet" href="{{ asset('admin-form-controls.css') }}?v=1">
+    <link rel="stylesheet" href="{{ asset('notification-layer.css') }}?v=1">
+    <script src="{{ asset('notification-layer.js') }}?v=1" defer></script>
 </head>
 <body class="light-mode admin-form-controls">
     @if(Auth::user()->isAssistantAdmin())

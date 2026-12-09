@@ -25,9 +25,11 @@
         <script src="https://unpkg.com/lucide@latest"></script>
         <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <link rel="stylesheet" href="brand-palette.css?v=25">
+    <link rel="stylesheet" href="notification-layer.css?v=1">
+    <script src="notification-layer.js?v=1" defer></script>
 </head>
     <body class="light-mode">
-        <div id="toast-container" class="toast-container"></div>
+        <div id="toast-container" class="toast-container" role="status" aria-live="polite" aria-relevant="additions text"></div>
 
         <!-- ══════════════════════════════════════════════════════
      MODAL OVERLAY
