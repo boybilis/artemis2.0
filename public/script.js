@@ -1872,6 +1872,7 @@ function renderSubjects() {
                 if (!canStart) return;
                 if ($('mock-instruction-question-count')) $('mock-instruction-question-count').textContent = courseMockExamQuestionCount;
                 openModal('modal-mock-exam-instructions');
+                prepareCourseRetake($('confirm-start-mock-exam'), `/api/courses/${currentCourseId}/exam/questions?type=final`);
             };
             const certificateButton = card.querySelector('.mock-exam-certificate');
             if (certificateButton) certificateButton.onclick = async () => {
@@ -1896,7 +1897,7 @@ const confirmStartMockExam = $('confirm-start-mock-exam');
 if (confirmStartMockExam) confirmStartMockExam.addEventListener('click', async () => {
     confirmStartMockExam.disabled = true;
     try {
-        const result = await apiRequest(`/api/courses/${currentCourseId}/exam/questions?type=final`);
+        const result = await requestCourseAssessment(`/api/courses/${currentCourseId}/exam/questions?type=final`, confirmStartMockExam);
         if (!result?.success) return;
         closeModal();
         state.examType = 'final';
@@ -2035,10 +2036,11 @@ function updateMidtermCard() {
 
     btn.onclick = async () => {
         state.examType = 'mid';
-        const exam = await apiRequest('/api/courses/' + currentCourseId + '/exam/questions?type=mid');
+        const exam = await requestCourseAssessment('/api/courses/' + currentCourseId + '/exam/questions?type=mid', btn.querySelector('button'));
         if (exam && exam.success) startQuiz(exam.questions, {timeLimitMinutes: exam.timeLimitMinutes});
     };
     if (window.lucide) lucide.createIcons({ root: btn });
+    prepareCourseRetake(btn.querySelector('button'), '/api/courses/' + currentCourseId + '/exam/questions?type=mid');
 }
 
 const resumeCourseBtn = $('resume-module-btn');
@@ -2106,14 +2108,15 @@ function updateFinalCard() {
             e.stopPropagation();
             state.examType = 'final';
             try {
-                const exam = await apiRequest('/api/courses/' + currentCourseId + '/exam/questions?type=final');
+                const exam = await requestCourseAssessment('/api/courses/' + currentCourseId + '/exam/questions?type=final', $('retake-exam-btn'));
                 if (exam && exam.success) {
                     finalExam = exam.questions;
                     startQuiz(finalExam, {timeLimitMinutes: exam.timeLimitMinutes});
                 }
             } catch(e) {}
         };
-        
+        prepareCourseRetake($('retake-exam-btn'), '/api/courses/' + currentCourseId + '/exam/questions?type=final');
+
         btn.onclick = null;
         btn.onclick = null;
     } else if (!allDone) {
@@ -2147,7 +2150,7 @@ function updateFinalCard() {
             if (activeCourse?.is_enrolled) {
                 state.examType = 'final';
                 try {
-                    const exam = await apiRequest('/api/courses/' + currentCourseId + '/exam/questions?type=final');
+                    const exam = await requestCourseAssessment('/api/courses/' + currentCourseId + '/exam/questions?type=final', btn.querySelector('button'));
                     if (exam && exam.success) {
                         finalExam = exam.questions;
                         startQuiz(finalExam, {timeLimitMinutes: exam.timeLimitMinutes});
@@ -2159,6 +2162,8 @@ function updateFinalCard() {
                 openModal('modal-enter-voucher');
             }
         };
+        const activeCourseForRetake = courses.find(course => Number(course.id) === Number(currentCourseId));
+        if (activeCourseForRetake?.is_enrolled) prepareCourseRetake(btn.querySelector('button'), '/api/courses/' + currentCourseId + '/exam/questions?type=final');
     }
 
     if (typeof lucide !== 'undefined') lucide.createIcons({ root: btn });
@@ -2686,6 +2691,7 @@ function renderSubtopicAssessment(sub) {
             : '';
     }
     const button = $('start-subtopic-assessment');
+    resetCourseRetake(button);
     if (subjectPreview) {
         attempts.textContent = 'Preview only · No attempts or scores are saved';
         button.textContent = `Start ${label} Preview`;
@@ -2707,8 +2713,10 @@ function renderSubtopicAssessment(sub) {
     button.disabled = Boolean(exhausted || !sub.questionCount);
     if (!sub.questionCount) attempts.textContent = 'No approved questions are available yet.';
     else if (exhausted) attempts.textContent = 'Maximum attempts reached.';
+    const assessmentUrl = `/api/courses/${currentCourseId}/subtopics/${sub.id}/assessment/questions${currentBatchId ? `?batch_id=${currentBatchId}` : ''}`;
+    if (!button.disabled) prepareCourseRetake(button, assessmentUrl);
     button.onclick = async () => {
-        const result = await apiRequest(`/api/courses/${currentCourseId}/subtopics/${sub.id}/assessment/questions${currentBatchId ? `?batch_id=${currentBatchId}` : ''}`);
+        const result = await requestCourseAssessment(assessmentUrl, button);
         if (!result?.success) return;
         activeSubtopicAssessmentId = sub.id;
         activeSubtopicAssessmentContext = 'topic';

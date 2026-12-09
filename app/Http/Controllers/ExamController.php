@@ -226,7 +226,10 @@ class ExamController extends Controller
         $questionQuery = $item->questionBank()
             ->whereIn('question_type', ['subtopic_assessment', $item->content_type])
             ->where('status', 'approved');
-        $questions = app(AssessmentQuestionSelector::class)->select($questionQuery, $item->assessment_question_count);
+        $previous = QuizAttempt::where('user_id', $user->id)->where('course_id', $course->id)->where('batch_id', $batch->id)->where('subtopic_id', $item->id)->latest('id')->first();
+        $retake = app(\App\Services\AssessmentRetake::class);
+        if ($request->boolean('retake_options')) return response()->json(['success' => true] + $retake->options($questionQuery, $previous));
+        $questions = $retake->select($questionQuery, $item->assessment_question_count, $previous, (string) $request->query('retake_mode', 'new'));
         if ($questions->isEmpty()) return response()->json(['success' => false, 'message' => 'No approved questions are available for this assessment.'], 422);
         session()->put("subtopic_exam_{$user->id}_{$batch->id}_{$item->id}", $questions->pluck('id')->all());
         session()->put("subtopic_exam_deadline_{$user->id}_{$batch->id}_{$item->id}", $item->assessment_time_limit_minutes ? now()->addMinutes((int) $item->assessment_time_limit_minutes)->timestamp : null);
@@ -259,7 +262,7 @@ class ExamController extends Controller
                 $submitted = $request->input("answers.$index");
                 $grade = $question->gradeAnswer($submitted);
                 $earned += $grade['earned']; $possible += $grade['possible'];
-                $reviewItem = ['question'=>$question->question,'imageUrl'=>$question->imageUrl(),'imagePosition'=>$question->image_position ?? 'before','learnerAnswer'=>$question->formatAnswerForReview($submitted),'correctAnswer'=>$question->correctAnswerForReview(),'rationale'=>$question->rationale ?: 'No rationale was provided.','rationaleVideoUrl'=>$question->rationale_video_url,'correct'=>(bool)$grade['correct']];
+                $reviewItem = ['questionId'=>$question->id,'question'=>$question->question,'imageUrl'=>$question->imageUrl(),'imagePosition'=>$question->image_position ?? 'before','learnerAnswer'=>$question->formatAnswerForReview($submitted),'correctAnswer'=>$question->correctAnswerForReview(),'rationale'=>$question->rationale ?: 'No rationale was provided.','rationaleVideoUrl'=>$question->rationale_video_url,'correct'=>(bool)$grade['correct']];
                 $reviewQuestions[] = $reviewItem;
                 if ($grade['correct']) $score++; else $incorrectQuestions[] = $reviewItem;
             }
@@ -298,7 +301,11 @@ class ExamController extends Controller
             ->where('question_type', $type === 'mid' ? 'midterm' : 'final')
             ->where('status', 'approved');
         $questionLimit = $type === 'final' ? Course::findOrFail($courseId)->mock_exam_question_count : null;
-        $questions = app(AssessmentQuestionSelector::class)->select($questionQuery, $questionLimit);
+        $batch = $this->activeBatch($user->id, (int) $courseId);
+        $previous = QuizAttempt::where('user_id', $user->id)->where('course_id', $courseId)->where('batch_id', $batch->id)->whereNull('subtopic_id')->where('assessment_type', $type === 'mid' ? 'midterm' : 'final')->latest('id')->first();
+        $retake = app(\App\Services\AssessmentRetake::class);
+        if ($request->boolean('retake_options')) return response()->json(['success' => true] + $retake->options($questionQuery, $previous));
+        $questions = $retake->select($questionQuery, $questionLimit, $previous, (string) $request->query('retake_mode', 'new'));
 
         if ($questions->isEmpty()) {
             return response()->json([
@@ -391,7 +398,7 @@ class ExamController extends Controller
                 $grade = $q->gradeAnswer($submitted);
                 $pointsEarned += $grade['earned'];
                 $pointsPossible += $grade['possible'];
-                $reviewItem = ['question'=>$q->question,'imageUrl'=>$q->imageUrl(),'imagePosition'=>$q->image_position ?? 'before','learnerAnswer'=>$q->formatAnswerForReview($submitted),'correctAnswer'=>$q->correctAnswerForReview(),'rationale'=>$q->rationale ?: 'No rationale was provided.','rationaleVideoUrl'=>$q->rationale_video_url,'correct'=>(bool)$grade['correct']];
+                $reviewItem = ['questionId'=>$q->id,'question'=>$q->question,'imageUrl'=>$q->imageUrl(),'imagePosition'=>$q->image_position ?? 'before','learnerAnswer'=>$q->formatAnswerForReview($submitted),'correctAnswer'=>$q->correctAnswerForReview(),'rationale'=>$q->rationale ?: 'No rationale was provided.','rationaleVideoUrl'=>$q->rationale_video_url,'correct'=>(bool)$grade['correct']];
                 $reviewQuestions[] = $reviewItem;
                 if ($grade['correct']) $score++; else $incorrectQuestions[] = $reviewItem;
             }

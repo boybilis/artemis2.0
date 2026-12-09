@@ -32,3 +32,7 @@
 .assessment-review-panel .assessment-review-item:hover { filter: brightness(.95); }
 .assessment-review-panel .assessment-review-item:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
 .assessment-review-panel .assessment-review-counts { flex-basis: 100%; padding: 0; color: inherit; background: transparent; }
+.course-retake-options { width: 100%; max-width: 440px; margin: 1rem auto; text-align: left; }
+.course-retake-options label { display: block; color: var(--text, #19344f); font-weight: 700; }
+.course-retake-options select { display: block; width: 100%; margin-top: .5rem; padding: .8rem; border: 1px solid #9db1c4; border-radius: 10px; background: var(--surface-solid, #fff); color: var(--text, #19344f); font: inherit; }
+.course-retake-options p { margin: .5rem 0 0; font-size: .85rem; line-height: 1.5; color: var(--text-muted, #64748b); }
