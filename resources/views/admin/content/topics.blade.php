@@ -16,6 +16,11 @@
     $isInstructor = trim(strtolower(Auth::user()->role)) === 'instructor' && !Auth::user()->is_admin;
 @endphp
 <style>
+    input.assessment-visibility-switch[type="checkbox"]{appearance:none;position:relative;flex:0 0 auto;width:46px;height:26px;padding:0;border:2px solid #718399;border-radius:999px;background:#718399;cursor:pointer;transition:background .15s,border-color .15s}
+    input.assessment-visibility-switch[type="checkbox"]::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
+    input.assessment-visibility-switch[type="checkbox"]:checked{background:#07849a;border-color:#07849a}
+    input.assessment-visibility-switch[type="checkbox"]:checked::after{transform:translateX(20px)}
+    input.assessment-visibility-switch[type="checkbox"]:focus-visible{outline:3px solid #11a7c0;outline-offset:3px}
     .subtopic-type-select { display:block;position:relative;min-width:0; }
     .subtopic-type-select select { appearance:none;width:100%;padding-inline-end:2.75rem; }
     .subtopic-type-select::after { content:"";position:absolute;inset-inline-end:1rem;top:50%;width:.5rem;height:.5rem;border:solid var(--text);border-width:0 2px 2px 0;transform:translateY(-70%) rotate(45deg);pointer-events:none; }
@@ -276,6 +281,7 @@
                                     <strong>{{ $sub->sort_order }}. {{ $sub->title }}</strong>
                                     <div class="subtopic-badges" style="margin-top: 0.3rem;">
                                         @if(!in_array($sub->content_type, ['subtopic', 'zoom_link']))
+                                            @if(!$sub->assessment_enabled)<span class="status" style="background:#fee2e2;color:#991b1b">Disabled · Hidden from learners</span>@endif
                                             <span class="status info">{{ $sub->custom_assessment_type_id ? $customAssessmentTypes->firstWhere('id', $sub->custom_assessment_type_id)?->name : str($sub->content_type)->replace('_', ' ')->title() }} · {{ $sub->questionBank()->count() }} questions</span>
                                         @elseif($sub->content_type === 'zoom_link')
                                             <span class="status info">Zoom Session · {{ $sub->zoom_starts_at?->format('M d, Y h:i A') }}</span>
@@ -312,6 +318,7 @@
                                         data-title="{{ $sub->title }}"
                                         data-instructions="{{ $sub->instructions }}"
                                         data-requires-password="{{ $sub->assessment_requires_password ? '1' : '0' }}"
+                                        data-assessment-enabled="{{ $sub->assessment_enabled ? '1' : '0' }}"
                                         data-pass-message="{{ $sub->assessment_pass_message }}"
                                         data-fail-message="{{ $sub->assessment_fail_message }}"
                                         data-zoom-url="{{ $sub->zoom_url }}"
@@ -633,6 +640,7 @@
         document.getElementById('add_sub_text').value        = '';
         document.getElementById('add_sub_instructions').value = '';
         document.getElementById('add_sub_requires_password').checked = false;
+        document.getElementById('add_sub_enabled').checked = true;
         document.getElementById('add_sub_access_password').value = '';
         document.getElementById('add_sub_pass_message').value = '';
         document.getElementById('add_sub_fail_message').value = '';
@@ -667,6 +675,7 @@
             document.getElementById('edit_sub_type').value = type;
             document.getElementById('edit_sub_instructions').value = btn.dataset.instructions || '';
             document.getElementById('edit_sub_requires_password').checked = btn.dataset.requiresPassword === '1';
+            document.getElementById('edit_sub_enabled').checked = btn.dataset.assessmentEnabled !== '0';
             document.getElementById('edit_sub_access_password').value = '';
             document.getElementById('edit_sub_pass_message').value = btn.dataset.passMessage || '';
             document.getElementById('edit_sub_fail_message').value = btn.dataset.failMessage || '';

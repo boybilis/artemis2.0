@@ -12,8 +12,14 @@ class Course extends Model
     protected $guarded = [];
 
     protected $casts = [
+        'assessment_settings' => 'array',
         'is_published' => 'boolean',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(fn ($course) => $course->assessment_settings ??= app(\App\Services\AssessmentSettings::class)->defaults() + ['mode'=>'defaults']);
+    }
 
     public function scopeAvailable($query)
     {

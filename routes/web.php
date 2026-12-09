@@ -88,9 +88,11 @@ Route::prefix('api')->group(function () {
 
         // Exam & Certificate
         Route::get('/courses/{course}/exam/questions', [ExamController::class, 'getQuestions']);
+        Route::post('/courses/{course}/exam/check', [ExamController::class, 'checkAssessmentProgress'])->middleware('throttle:180,1');
         Route::post('/courses/{course}/exam/submit', [ExamController::class, 'submit']);
         Route::get('/courses/{course}/exam/summary', [ExamController::class, 'mockExamSummary']);
         Route::get('/courses/{course}/subtopics/{subtopic}/assessment/questions', [ExamController::class, 'getSubtopicQuestions']);
+        Route::post('/courses/{course}/subtopics/{subtopic}/assessment/check', [ExamController::class, 'checkAssessmentProgress'])->middleware('throttle:180,1');
         Route::post('/courses/{course}/subtopics/{subtopic}/assessment/questions', [ExamController::class, 'getSubtopicQuestions'])->middleware('throttle:10,1');
         Route::post('/courses/{course}/subtopics/{subtopic}/assessment/submit', [ExamController::class, 'submitSubtopic']);
         Route::get('/courses/{course}/subtopics/{subtopic}/assessment/summary', [ExamController::class, 'subtopicSummary']);
@@ -273,6 +275,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::delete('/topics/{topic}', [AdminController::class, 'destroyTopic'])->name('content.topics.destroy');
 
             // Subtopics CRUD
+            Route::post('/assessment-defaults', [AdminController::class, 'updateAssessmentDefaults'])->name('content.assessment-defaults');
             Route::get('/subtopics/{subtopic}/preview/video', [CourseController::class, 'previewSubtopicVideo'])->name('content.subtopics.preview.video');
             Route::get('/subtopics/{subtopic}/preview/pdf', [CourseController::class, 'previewSubtopicPdf'])->name('content.subtopics.preview.pdf');
             Route::get('/subtopics/{subtopic}/preview/assessment', [ExamController::class, 'previewSubtopicQuestions'])->name('content.subtopics.preview.questions');

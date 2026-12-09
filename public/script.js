@@ -270,7 +270,7 @@ async function showLearnerProgressReport() {
                     <thead><tr><th>Required Test</th><th>Status</th><th>Result</th><th>Score</th><th>Attempts</th><th>Date Taken</th><th>Current Rank</th><th>All-Time Rank</th></tr></thead>
                     <tbody>${requiredTests.length ? requiredTests.map(test => {
                         const takenDate = test.takenAt ? new Date(test.takenAt).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}) : '—';
-                        const score = test.taken ? `${Number(test.score).toLocaleString(undefined,{maximumFractionDigits:2})} out of ${Number(test.total).toLocaleString(undefined,{maximumFractionDigits:2})} · ${Number(test.percentage)}%` : '—';
+                        const score = test.taken ? (test.score === null ? 'Score hidden' : `${Number(test.score).toLocaleString(undefined,{maximumFractionDigits:2})} out of ${Number(test.total).toLocaleString(undefined,{maximumFractionDigits:2})} · ${Number(test.percentage)}%`) : '—';
                         return `<tr>
                             <td><strong>${escapeHtml(test.title)}</strong><small>${[test.subjectTitle,test.topicTitle,test.typeLabel].filter(Boolean).map(escapeHtml).join(' · ')}</small></td>
                             <td><span class="progress-table-pill ${test.taken ? 'taken' : 'not-taken'}">${test.taken ? 'Taken' : 'Not Taken'}</span></td>
@@ -1613,6 +1613,7 @@ function isPolicyLearningTopic(topic) {
 }
 
 function isPreTestLearningTopic(topic) {
+    if (typeof topic?.isPreTestTopic === 'boolean') return topic.isPreTestTopic;
     return topic?.isPreTestTopic === true || /\bpre[\s_-]*test\b/i.test(String(topic?.title || ''))
         || (topic?.subtopics || []).some(subtopic => subtopic.contentType === 'pre_test');
 }
@@ -1860,7 +1861,7 @@ function renderSubjects() {
                 : `${courseMockExamAttemptsUsed} of ${courseMockExamMaximumAttempts} attempt${courseMockExamMaximumAttempts === 1 ? '' : 's'} used`;
             const statusLabel = courseMockExamPassed ? 'Passed — certificate available'
                 : (attemptsExhausted ? 'Maximum attempts reached' : (allSubjectsComplete ? 'Available' : 'Complete all subjects to unlock'));
-            const mockResult = courseMockExamLatestResult
+            const mockResult = courseMockExamLatestResult?.scoreHidden ? 'Score hidden' : courseMockExamLatestResult
                 ? `${Number(courseMockExamLatestResult.score).toLocaleString(undefined,{maximumFractionDigits:2})}/${Number(courseMockExamLatestResult.total).toLocaleString(undefined,{maximumFractionDigits:2})}`
                 : 'Not taken';
             const card = document.createElement('div');
@@ -1901,7 +1902,7 @@ if (confirmStartMockExam) confirmStartMockExam.addEventListener('click', async (
         if (!result?.success) return;
         closeModal();
         state.examType = 'final';
-        startQuiz(result.questions, {timeLimitMinutes: result.timeLimitMinutes});
+        startQuiz(result.questions, {rules: result.rules, checkUrl: result.checkUrl, timeLimitMinutes: result.timeLimitMinutes});
     } finally {
         confirmStartMockExam.disabled = false;
     }
@@ -2037,7 +2038,7 @@ function updateMidtermCard() {
     btn.onclick = async () => {
         state.examType = 'mid';
         const exam = await requestCourseAssessment('/api/courses/' + currentCourseId + '/exam/questions?type=mid', btn.querySelector('button'));
-        if (exam && exam.success) startQuiz(exam.questions, {timeLimitMinutes: exam.timeLimitMinutes});
+        if (exam && exam.success) startQuiz(exam.questions, {rules: exam.rules, checkUrl: exam.checkUrl, timeLimitMinutes: exam.timeLimitMinutes});
     };
     if (window.lucide) lucide.createIcons({ root: btn });
     prepareCourseRetake(btn.querySelector('button'), '/api/courses/' + currentCourseId + '/exam/questions?type=mid');
@@ -2111,7 +2112,7 @@ function updateFinalCard() {
                 const exam = await requestCourseAssessment('/api/courses/' + currentCourseId + '/exam/questions?type=final', $('retake-exam-btn'));
                 if (exam && exam.success) {
                     finalExam = exam.questions;
-                    startQuiz(finalExam, {timeLimitMinutes: exam.timeLimitMinutes});
+                    startQuiz(finalExam, {rules: exam.rules, checkUrl: exam.checkUrl, timeLimitMinutes: exam.timeLimitMinutes});
                 }
             } catch(e) {}
         };
@@ -2153,7 +2154,7 @@ function updateFinalCard() {
                     const exam = await requestCourseAssessment('/api/courses/' + currentCourseId + '/exam/questions?type=final', btn.querySelector('button'));
                     if (exam && exam.success) {
                         finalExam = exam.questions;
-                        startQuiz(finalExam, {timeLimitMinutes: exam.timeLimitMinutes});
+                        startQuiz(finalExam, {rules: exam.rules, checkUrl: exam.checkUrl, timeLimitMinutes: exam.timeLimitMinutes});
                     }
                 } catch(e) {}
             } else {
@@ -2721,7 +2722,7 @@ function renderSubtopicAssessment(sub) {
         activeSubtopicAssessmentId = sub.id;
         activeSubtopicAssessmentContext = 'topic';
         state.examType = 'subtopic_assessment';
-        startQuiz(result.questions, {timeLimitMinutes: result.timeLimitMinutes});
+        startQuiz(result.questions, {rules: result.rules, checkUrl: result.checkUrl, timeLimitMinutes: result.timeLimitMinutes});
     };
     const summaryButton = $('view-subtopic-assessment-summary');
     if (summaryButton) {
@@ -3272,7 +3273,11 @@ function formatTime(sec) {
     return `${m}:${s}`;
 }
 
+let activeAssessmentRules = {};
+let activeAssessmentCheckUrl = null;
 function startQuiz(data, settings = {}) {
+    activeAssessmentRules = settings.rules || {};
+    activeAssessmentCheckUrl = settings.checkUrl || null;
     $('quiz-screen')?.classList.toggle('prometric-simulation-exam', Boolean(settings.prometricSimulation));
     const examHeader = $('quiz-screen')?.querySelector('.exam-environment-header');
     let candidateStrip = $('quiz-screen')?.querySelector('.prometric-candidate-strip');
@@ -3372,7 +3377,7 @@ async function renderQuestion() {
     const currentQEl = $('current-q');
     if (currentQEl) currentQEl.textContent = qIndex + 1;
     const previousBtn = $('previous-q-btn');
-    if (previousBtn) { previousBtn.style.display = 'inline-flex'; previousBtn.disabled = qIndex === 0; }
+    if (previousBtn) { previousBtn.style.display = activeAssessmentRules.allow_backtracking === false ? 'none' : 'inline-flex'; previousBtn.disabled = qIndex === 0; }
     const reviewCheckbox = $('mark-review-checkbox');
     if (reviewCheckbox) {
         reviewCheckbox.closest('label').style.display = 'flex';
@@ -3530,7 +3535,7 @@ if (markReviewCheckbox) {
 }
 if (previousQBtn) {
     previousQBtn.addEventListener('click', () => {
-        if (qIndex === 0) return;
+        if (qIndex === 0 || activeAssessmentRules.allow_backtracking === false) return;
         const currentQuestion = quizData[qIndex];
         answersList[qIndex] = Array.isArray(selected)
             ? [...selected].sort((a, b) => a - b)
@@ -3574,6 +3579,8 @@ function showAssessmentReview() {
 
     const list = $('assessment-review-list');
     list.innerHTML = '';
+    const reviewHelp = $('assessment-review-panel').querySelector('.assessment-review-heading p');
+    if (reviewHelp) reviewHelp.textContent = activeAssessmentRules.allow_backtracking === false ? 'Review your answer status, then submit. Returning to previous questions is disabled.' : 'Select any question to review or update your answer.';
     const simulation = $('quiz-assessment-title')?.dataset.testType === 'simulation';
     $('assessment-review-panel').classList.toggle('simulation-final-review', simulation);
     const legend = $('assessment-review-panel').querySelector('.assessment-review-legend');
@@ -3594,6 +3601,7 @@ function showAssessmentReview() {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = `assessment-review-item ${statusClass}`;
+        button.disabled = activeAssessmentRules.allow_backtracking === false;
         button.innerHTML = `<span class="assessment-review-number" aria-hidden="true">${index + 1}</span><span class="assessment-review-status" aria-hidden="true">${marked ? '!' : answered ? '✓' : '✕'}</span>`;
         button.setAttribute('aria-label', `Question ${index + 1}, ${answered ? 'answered' : 'no answer'}${marked ? ', marked for review' : ''}`);
         button.title = `Question ${index + 1}: ${statusText}`;
@@ -3627,7 +3635,7 @@ if (quizCloseBtn) {
     });
 }
 if (nextQBtn) {
-    nextQBtn.addEventListener('click', () => {
+    nextQBtn.addEventListener('click', async () => {
         if (state.examType==='test_bank' && testBankRecovery?.pending) { finishQuiz(); return; }
         if (assessmentReviewActive) {
             finishQuiz();
@@ -3636,6 +3644,20 @@ if (nextQBtn) {
 
         const q = quizData[qIndex];
         const submittedAnswer = Array.isArray(selected) ? [...selected].sort((a, b) => a - b) : (['grid','cloze'].includes(q.responseType) ? {...selected} : selected);
+        if (activeAssessmentRules.require_answer && !assessmentAnswerIsComplete(submittedAnswer)) { showToast('Please answer this question before continuing.', 'info'); return; }
+        if (activeAssessmentCheckUrl && activeAssessmentRules.abandon_if_cannot_pass) {
+            nextQBtn.disabled = true;
+            try {
+                const checked = await apiRequest(activeAssessmentCheckUrl, 'POST', {answers:[...answersList.slice(0,qIndex),submittedAnswer]});
+                if (activeAssessmentRules.abandon_if_cannot_pass && checked.cannotPass) {
+                    answersList[qIndex] = submittedAnswer;
+                    while (answersList.length < quizData.length) answersList.push(null);
+                    showToast('The passing score is no longer achievable. Submitting this attempt.', 'info');
+                    await finishQuiz();
+                    return;
+                }
+            } catch (_) { return; } finally { nextQBtn.disabled = false; }
+        }
         answersList[qIndex] = submittedAnswer;
         if (editingQuestionFromReview) {
             showAssessmentReview();
@@ -3739,26 +3761,31 @@ function showAssessmentSummary(data, continueAction) {
     $('assessment-summary-title').textContent = data.passed ? 'Assessment Passed' : 'Assessment Completed';
     const percentage = display.percentage;
     $('assessment-summary-score').innerHTML = `Score: ${score}/${total} · ${percentage}% · <span style="color:${data.passed ? '#11a7c0' : '#dc2626'};font-weight:700">${data.passed ? 'Passed' : 'Failed'}</span>`;
+    $('assessment-summary-score').hidden = data.rules?.show_score === false;
+    let statistics = $('assessment-summary-statistics');
+    if (!statistics) { statistics = document.createElement('p'); statistics.id = 'assessment-summary-statistics'; $('assessment-summary-score').after(statistics); }
+    statistics.textContent = data.statistics ? `${data.statistics.questions} questions reviewed${data.statistics.correct !== null ? ` · ${data.statistics.correct} correct` : ''}` : '';
+    statistics.hidden = !data.statistics;
     const wrong = Array.isArray(data.incorrectQuestions) ? data.incorrectQuestions : [];
     assessmentSummaryQuestions = Array.isArray(data.questions) && data.questions.length
         ? data.questions
         : wrong.map(item => ({...item, correct:false}));
     assessmentSummaryRationales = assessmentSummaryQuestions.map(item => item.rationale || 'No rationale was provided.');
     const perfect = $('assessment-summary-perfect');
-    perfect.style.display = assessmentSummaryQuestions.length && !assessmentSummaryQuestions.some(item => !item.correct) ? 'block' : 'none';
+    perfect.style.display = data.rules?.show_correctness !== false && assessmentSummaryQuestions.length && !assessmentSummaryQuestions.some(item => !item.correct) ? 'block' : 'none';
     perfect.textContent = data.reviewAvailable === false
         ? 'This earlier attempt has a saved score, but detailed answer review was not recorded.'
         : 'Excellent—there are no incorrect answers to review.';
     const list = $('assessment-summary-question-list');
     list.innerHTML = assessmentSummaryQuestions.map((item, index) => `
-        <button type="button" class="assessment-summary-question-button ${item.correct ? 'is-correct' : 'is-wrong'}" data-summary-question="${index}" aria-label="Question ${index + 1}, ${item.correct ? 'correct' : 'incorrect'}">
-            <strong>${index + 1}</strong><span class="summary-status-icon" aria-hidden="true">${item.correct ? '&#10003;' : '&times;'}</span>
+        <button type="button" class="assessment-summary-question-button ${typeof item.correct === 'boolean' ? (item.correct ? 'is-correct' : 'is-wrong') : ''}" data-summary-question="${index}" aria-label="Question ${index + 1}${typeof item.correct === 'boolean' ? (item.correct ? ', correct' : ', incorrect') : ''}">
+            <strong>${index + 1}</strong>${typeof item.correct === 'boolean' ? `<span class="summary-status-icon" aria-hidden="true">${item.correct ? '&#10003;' : '&times;'}</span>` : ''}
         </button>`).join('');
     list.querySelectorAll('[data-summary-question]').forEach(button => button.addEventListener('click', () => {
         renderAssessmentSummaryQuestion(Number(button.dataset.summaryQuestion));
     }));
     if (assessmentSummaryQuestions.length) renderAssessmentSummaryQuestion(0);
-    else $('assessment-summary-question-detail').innerHTML = '<p class="assessment-summary-unavailable">Detailed question review is not available for this earlier attempt.</p>';
+    else $('assessment-summary-question-detail').innerHTML = '<p class="assessment-summary-unavailable">No questions are available for review. Review may be filtered by the assessment settings.</p>';
     showScreen('assessment-summary-screen');
 }
 
@@ -3772,13 +3799,13 @@ function renderAssessmentSummaryQuestion(index) {
     });
     const detail = $('assessment-summary-question-detail');
     detail.innerHTML = `
-        <div class="assessment-summary-detail-heading"><span>Question ${index + 1} of ${assessmentSummaryQuestions.length}</span><strong class="${item.correct ? 'result-correct' : 'result-wrong'}">${item.correct ? 'Correct' : 'Incorrect'}</strong></div>
+        <div class="assessment-summary-detail-heading"><span>Question ${index + 1} of ${assessmentSummaryQuestions.length}</span>${typeof item.correct === 'boolean' ? `<strong class="${item.correct ? 'result-correct' : 'result-wrong'}">${item.correct ? 'Correct' : 'Incorrect'}</strong>` : ''}</div>
         ${item.imageUrl && item.imagePosition !== 'after' ? `<img class="assessment-summary-detail-image" src="${escapeHtml(item.imageUrl)}" alt="Question reference">` : ''}
         <h3>${escapeHtml(item.question || 'Question')}</h3>
         ${item.imageUrl && item.imagePosition === 'after' ? `<img class="assessment-summary-detail-image" src="${escapeHtml(item.imageUrl)}" alt="Question reference">` : ''}
-        <div class="assessment-summary-answer-card ${item.correct ? 'answer-correct' : 'answer-wrong'}"><span>Your answer</span><p>${escapeHtml(item.learnerAnswer || 'No answer')}</p></div>
-        <div class="assessment-summary-answer-card answer-correct"><span>Correct answer</span><p>${escapeHtml(item.correctAnswer || '')}</p></div>
-        <div class="assessment-summary-rationale-card"><span>Rationale</span><p>${escapeHtml(item.rationale || 'No rationale was provided.')}</p>${item.rationaleImageUrl ? `<img class="assessment-summary-rationale-image" src="${escapeHtml(item.rationaleImageUrl)}" alt="Rationale reference">` : ''}${rationaleVideoHtml(item.rationaleVideoUrl) || (item.rationaleVideoUrl ? `<a class="assessment-summary-rationale-video" href="${escapeHtml(item.rationaleVideoUrl)}" target="_blank" rel="noopener noreferrer">Watch rationale video</a>` : '')}</div>`;
+        ${Object.hasOwn(item,'learnerAnswer') ? `<div class="assessment-summary-answer-card ${typeof item.correct === 'boolean' ? (item.correct ? 'answer-correct' : 'answer-wrong') : ''}"><span>Your answer</span><p>${escapeHtml(item.learnerAnswer || 'No answer')}</p></div>` : ''}
+        ${Object.hasOwn(item,'correctAnswer') ? `<div class="assessment-summary-answer-card answer-correct"><span>Correct answer</span><p>${escapeHtml(item.correctAnswer || '')}</p></div>` : ''}
+        ${Object.hasOwn(item,'rationale') ? `<div class="assessment-summary-rationale-card"><span>Rationale</span><p>${escapeHtml(item.rationale || 'No rationale was provided.')}</p>${item.rationaleImageUrl ? `<img class="assessment-summary-rationale-image" src="${escapeHtml(item.rationaleImageUrl)}" alt="Rationale reference">` : ''}${rationaleVideoHtml(item.rationaleVideoUrl) || (item.rationaleVideoUrl ? `<a class="assessment-summary-rationale-video" href="${escapeHtml(item.rationaleVideoUrl)}" target="_blank" rel="noopener noreferrer">Watch rationale video</a>` : '')}</div>` : ''}`;
     detail.scrollTop = 0;
     if (window.lucide) lucide.createIcons({root: detail});
 }
@@ -3856,13 +3883,11 @@ async function finishQuiz() {
         const assessmentContext = activeSubtopicAssessmentContext;
         try {
             const data = await apiRequest(`/api/courses/${currentCourseId}/subtopics/${activeSubtopicAssessmentId}/assessment/submit`, 'POST', {answers: answersList, batch_id: currentBatchId});
-            const hasScoredResult = data?.success &&
-                Number.isFinite(Number(data.score)) &&
-                Number.isFinite(Number(data.total));
+            const hasScoredResult = Boolean(data?.success);
             if (hasScoredResult && assessmentContext !== 'subject_mock') {
                 await markCurrentLearningItemComplete(completedLearningItemIndex);
             }
-            if (hasScoredResult) showToast(`Assessment submitted. Score: ${data.score}/${data.total}`, data.passed ? 'success' : 'info');
+            if (hasScoredResult) showToast(data.rules?.show_score === false ? 'Assessment submitted.' : `Assessment submitted. Score: ${data.score}/${data.total}`, data.passed ? 'success' : 'info');
             activeSubtopicAssessmentId = null;
             activeSubtopicAssessmentContext = 'topic';
             const refreshed = await apiRequest('/api/courses/' + currentCourseId + '/topics' + (currentBatchId ? '?batch_id=' + currentBatchId : ''));
@@ -3906,7 +3931,7 @@ async function finishQuiz() {
                         state.hasCertificate = true;
                     }
                 }
-                courseMockExamLatestResult = {score:data.score,total:data.total,passed:data.passed};
+                courseMockExamLatestResult = {score:data.score,total:data.total,passed:data.passed,scoreHidden:data.rules?.show_score === false};
                 if (state.examType === 'final') {
                     courseMockExamAttemptsUsed += 1;
                     courseMockExamPassed = courseMockExamPassed || Boolean(data.passed);

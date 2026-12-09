@@ -206,7 +206,7 @@ class CourseController extends Controller
             ->unique();
 
         $formattedTopics = $topics->map(function ($topic) use ($user, $activeBatch, $completedPreTestSubjectIds) {
-            $subtopics = $topic->subtopics()->where('status', 'approved')->get()->map(function ($sub) use ($user, $activeBatch) {
+            $subtopics = $topic->subtopics()->learnerVisible()->where('status', 'approved')->get()->map(function ($sub) use ($user, $activeBatch) {
                 $driveFileId = app(GoogleDriveVideoService::class)->fileIdFromUrl($sub->video_url);
                 $protectedVideoUrl = ($sub->video_path || ($driveFileId && app(GoogleDriveVideoService::class)->enabled()))
                     ? URL::temporarySignedRoute(
@@ -248,8 +248,8 @@ class CourseController extends Controller
                     'zoomEndsAt'            => $sub->zoom_ends_at?->toIso8601String(),
                     'maximumAttempts'       => $maximumAttempts,
                     'attemptsUsed'          => $attemptsUsed,
-                    'latestScore'           => $latestAttempt ? (float) ($latestAttempt->points_earned ?? $latestAttempt->score) : null,
-                    'latestTotal'           => $latestAttempt ? (float) ($latestAttempt->points_possible ?? $latestAttempt->total) : null,
+                    'latestScore'           => $latestAttempt && app(\App\Services\AssessmentSettings::class)->rules($sub)['show_score'] ? (float) ($latestAttempt->points_earned ?? $latestAttempt->score) : null,
+                    'latestTotal'           => $latestAttempt && app(\App\Services\AssessmentSettings::class)->rules($sub)['show_score'] ? (float) ($latestAttempt->points_possible ?? $latestAttempt->total) : null,
                     'latestPassed'          => $latestAttempt?->passed,
                     'questionCount'         => $sub->questionBank()->where('status', 'approved')->count(),
                     'timeLimitMinutes'      => $sub->assessment_time_limit_minutes ? (int) $sub->assessment_time_limit_minutes : null,
@@ -260,14 +260,19 @@ class CourseController extends Controller
                 ->where('question_type', 'quiz')
                 ->where('status', 'approved');
             $quizQuestions = app(AssessmentQuestionSelector::class)->select($quizQuery, $topic->assessment_question_count);
+            $behavior = app(\App\Services\AssessmentSettings::class);
+            $rules = $behavior->rules($topic);
+            if (!$rules['shuffle_questions']) $quizQuestions = $quizQuestions->sortBy('id')->values();
+            $maps = [];
+            $quizPayload = $quizQuestions->map(function ($q) use ($behavior,$rules,&$maps) { return $behavior->payload($q,$rules,$maps); });
+            session()->put("topic_quiz_delivery_{$user->id}_{$topic->id}",['rules'=>$rules,'maps'=>$maps]);
             session()->put("topic_quiz_{$user->id}_{$topic->id}", $quizQuestions->pluck('id')->all());
 
             return [
                 'id'         => $topic->id,
                 'subjectId'  => $topic->subject_id,
                 'isPolicyTopic' => $topic->isPolicyPrerequisite(),
-                'isPreTestTopic' => (bool) preg_match('/\bpre[\s_-]*test\b/i', (string) $topic->title)
-                    || $subtopics->contains('contentType','pre_test'),
+                'isPreTestTopic' => $subtopics->contains('contentType','pre_test'),
                 'isLocked' => $topic->subject_id !== null
                     && ! $topic->isPolicyPrerequisite()
                     && ! $completedPreTestSubjectIds->contains($topic->subject_id),
@@ -285,21 +290,8 @@ class CourseController extends Controller
                 'documentationFilename' => $topic->documentation_filename,
                 'documentationType'     => $this->documentType($topic->documentation_path, $topic->documentation_filename),
                 'quizTimeLimitMinutes' => $topic->assessment_time_limit_minutes ? (int) $topic->assessment_time_limit_minutes : null,
-                'quiz' => $quizQuestions->map(function ($q) {
-                    return [
-                        'id'       => $q->id,
-                        'question' => $q->question,
-                        'imageUrl' => $q->imageUrl(),
-                        'imagePosition' => $q->image_position ?? 'before',
-                        'options'  => $q->options,
-                        'responseType' => $q->response_type,
-                        'responseConfig' => $q->learnerResponseConfig(),
-                        'maximumPoints' => (float) $q->maximum_points,
-                        'correctAnswers' => $q->correct_answers ?: [(int) $q->answer],
-                        'rationale' => $q->rationale,
-                        'rationaleVideoUrl' => $q->rationale_video_url,
-                    ];
-                })
+                'quizRules'=>$rules,
+                'quiz' => $quizPayload
             ];
         });
 
@@ -350,8 +342,9 @@ class CourseController extends Controller
                 QuizQuestion::where('course_id', $courseId)->where('question_type', 'final')->where('status', 'approved')->count()
             ),
             'mockExamLatestResult' => $latestMockAttempt ? [
-                'score' => (float) ($latestMockAttempt->points_earned ?? $latestMockAttempt->score),
-                'total' => (float) ($latestMockAttempt->points_possible ?? $latestMockAttempt->total),
+                'scoreHidden'=>!app(\App\Services\AssessmentSettings::class)->rules($course)['show_score'],
+                'score' => app(\App\Services\AssessmentSettings::class)->rules($course)['show_score'] ? (float) ($latestMockAttempt->points_earned ?? $latestMockAttempt->score) : null,
+                'total' => app(\App\Services\AssessmentSettings::class)->rules($course)['show_score'] ? (float) ($latestMockAttempt->points_possible ?? $latestMockAttempt->total) : null,
                 'passed' => (bool) $latestMockAttempt->passed,
             ] : null,
             'mockExamAttemptsUsed' => $mockAttemptsUsed,
@@ -409,21 +402,22 @@ class CourseController extends Controller
                 $exactPercentage = $possible > 0 ? ($earned / $possible) * 100 : 0;
                 $batchRank = $rankFor($batchBestScores, $assessmentKey, (int) $attempt->user_id, $exactPercentage);
                 $courseRank = $rankFor($courseBestScores, $assessmentKey, (int) $attempt->user_id, $exactPercentage);
+                $hideScore = !app(\App\Services\AssessmentSettings::class)->rules($attempt->subtopic ?: Course::find($attempt->course_id))['show_score'];
                 return [
                     'assessmentKey'=>$assessmentKey,'assessmentType'=>$attempt->assessment_type,
                     'assessmentLabel'=>$labels[$attempt->assessment_type] ?? 'Assessment',
                     'assessmentTitle'=>$isMock ? 'Comprehensive Mock Exam' : ($attempt->subtopic?->title ?: ($labels[$attempt->assessment_type] ?? 'Assessment')),
                     'subjectId'=>$attempt->topic?->subject_id,'subjectCode'=>$attempt->topic?->subject?->subject_code,
                     'subjectTitle'=>$attempt->topic?->subject?->title,'topicTitle'=>$attempt->topic?->title,
-                    'attemptNumber'=>$attemptCounters[$assessmentKey],'score'=>$earned,'total'=>$possible,
-                    'percentage'=>(int) round($exactPercentage),'batchRank'=>$batchRank,'courseRank'=>$courseRank,
+                    'attemptNumber'=>$attemptCounters[$assessmentKey],'score'=>$hideScore ? null : $earned,'total'=>$hideScore ? null : $possible,
+                    'percentage'=>$hideScore ? null : (int) round($exactPercentage),'batchRank'=>$hideScore ? null : $batchRank,'courseRank'=>$hideScore ? null : $courseRank,
                     'passed'=>(bool)$attempt->passed,'takenAt'=>$attempt->created_at?->toIso8601String(),
                 ];
             })->values();
 
         $attemptGroups = $attempts->groupBy('assessmentKey');
         $requiredTests = Subtopic::with(['topic.subject'])
-            ->where('status', 'approved')
+            ->learnerVisible()->where('status', 'approved')
             ->whereIn('content_type', ['pre_test', 'post_test', 'practice_test'])
             ->whereHas('topic', fn ($query) => $query->where('course_id', $courseId)->where('status', 'approved'))
             ->whereHas('questions', fn ($query) => $query->where('status', 'approved'))
@@ -928,26 +922,7 @@ class CourseController extends Controller
 
     private function topicLearningItems(Topic $topic)
     {
-        return $topic->subtopics()
-            ->where('status', 'approved')
-            ->orderBy('sort_order')
-            ->orderBy('id')
-            ->get()
-            ->flatMap(function (Subtopic $subtopic) {
-                if ($subtopic->content_type === 'mock_exam') return [];
-                if ($subtopic->content_type === 'zoom_link') return [['subtopic' => $subtopic, 'type' => 'zoom']];
-                if ($subtopic->content_type !== 'subtopic') {
-                    return [['subtopic' => $subtopic, 'type' => 'assessment']];
-                }
-
-                $items = [];
-                if (filled($subtopic->instructions)) $items[] = ['subtopic' => $subtopic, 'type' => 'text'];
-                if (filled($subtopic->documentation_path)) $items[] = ['subtopic' => $subtopic, 'type' => 'doc'];
-                if (filled($subtopic->video_url) || filled($subtopic->video_path)) $items[] = ['subtopic' => $subtopic, 'type' => 'video'];
-                if ($items === []) $items[] = ['subtopic' => $subtopic, 'type' => 'none'];
-                return $items;
-            })
-            ->values();
+        return app(\App\Services\AssessmentVisibility::class)->items($topic);
     }
 
     public function submitQuiz(Request $request)
@@ -982,6 +957,9 @@ class CourseController extends Controller
         }
 
         $submittedAnswers = $request->input('answers', []);
+        $behavior = app(\App\Services\AssessmentSettings::class);
+        $delivery = session()->pull("topic_quiz_delivery_{$user->id}_{$topic->id}",[]);
+        $rules = $delivery['rules'] ?? $behavior->rules($topic);
         $score = 0;
         $pointsEarned = 0.0;
         $pointsPossible = 0.0;
@@ -990,6 +968,7 @@ class CourseController extends Controller
 
         foreach ($questions as $index => $question) {
             $submitted = $submittedAnswers[$index] ?? null;
+            $submitted = $behavior->originalAnswer($question,$submitted,$delivery['maps'] ?? []);
             $grade = $question->gradeAnswer($submitted);
             $pointsEarned += $grade['earned'];
             $pointsPossible += $grade['possible'];
@@ -1035,7 +1014,7 @@ class CourseController extends Controller
         $totalTopics = Topic::where('course_id', $topic->course_id)->where('status', 'approved')->count();
         $completedCount = count($progress);
 
-        return response()->json([
+        return response()->json($behavior->result([
             'success' => true,
             'message' => $passed ? 'Topic completed!' : 'Quiz completed.',
             'passed' => $passed,
@@ -1047,6 +1026,6 @@ class CourseController extends Controller
             'hasCertificate' => Certificate::where('user_id', $user->id)->where('course_id', $topic->course_id)->exists(),
             'questions' => \App\Models\QuestionFlag::reviewQuestions($attempt, 'assessment'),
             'incorrectQuestions' => $incorrectQuestions,
-        ]);
+        ],$rules));
     }
 }

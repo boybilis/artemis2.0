@@ -28,11 +28,18 @@ class Topic extends Model
         'quiz_passing_percentage',
         'assessment_time_limit_minutes',
         'assessment_question_count',
+        'assessment_settings',
     ];
 
     protected $casts = [
+        'assessment_settings' => 'array',
         'videos' => 'array',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(fn ($topic) => $topic->assessment_settings ??= app(\App\Services\AssessmentSettings::class)->defaults() + ['mode'=>'defaults']);
+    }
 
     public function lessons()
     {

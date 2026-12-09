@@ -1,3 +1,8 @@
+<div class="field" style="margin:1rem 0">
+    <input type="hidden" name="assessment_enabled" value="0">
+    <label style="display:flex;align-items:center;gap:.75rem"><input class="assessment-visibility-switch" type="checkbox" role="switch" id="{{ $prefix }}_sub_enabled" name="assessment_enabled" value="1" checked> Enable assessment</label>
+    <small>Enabled by default. Disable to hide this test from learners and prevent new starts or submissions. Saved results are retained.</small>
+</div>
 <fieldset style="border:1px solid var(--border);border-radius:12px;padding:1rem;margin:1rem 0">
     <legend>Assessment Security</legend>
     <label style="display:flex;align-items:center;gap:.6rem;opacity:.65"><input type="checkbox" disabled> Require learner snapshot <small>(Unavailable for now)</small></label>

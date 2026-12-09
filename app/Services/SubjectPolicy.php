@@ -41,7 +41,7 @@ class SubjectPolicy
     public function completed(int $userId, Topic $policy): bool
     {
         if ($policy->status !== 'approved') return false;
-        $items = $policy->subtopics()->where('status', 'approved')->orderBy('id')->get();
+        $items = $policy->subtopics()->learnerVisible()->where('status', 'approved')->orderBy('id')->get();
         // All configured policy content must be completed, not just opened.
         $required = [];
         $index = 0;

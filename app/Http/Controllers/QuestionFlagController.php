@@ -22,7 +22,18 @@ class QuestionFlagController extends Controller {
         return response()->json(['success'=>true,'unreadCount'=>QuestionFlag::whereNull('staff_read_at')->count()]);
     }
     public function index(Request $request) {
-        return response()->json(['success'=>true,'flags'=>QuestionFlag::where('user_id',$request->user()->id)->with('responder:id,name')->latest()->paginate(10)]);
+        $flags=QuestionFlag::where('user_id',$request->user()->id)->with('responder:id,name')->latest()->paginate(10);
+        $flags->through(function ($flag) {
+            if ($flag->attempt_type !== 'assessment') return $flag;
+            $attempt=QuizAttempt::find($flag->attempt_id);
+            if (!$attempt) return $flag;
+            $model=$attempt->subtopic ?: ($attempt->assessment_type === 'quiz' ? $attempt->topic : \App\Models\Course::find($attempt->course_id));
+            $behavior=app(\App\Services\AssessmentSettings::class);
+            $filtered=$behavior->result(['questions'=>[$flag->question_snapshot]],$behavior->rules($model));
+            $flag->question_snapshot=$filtered['questions'][0] ?? \Illuminate\Support\Arr::only($flag->question_snapshot,['question','flagExam']);
+            return $flag;
+        });
+        return response()->json(['success'=>true,'flags'=>$flags]);
     }
     public function store(Request $request) {
         $data=$request->validate(['attempt_type'=>['required','in:test_bank,assessment'],'attempt_id'=>['required','integer','min:1'],'question_index'=>['required','integer','min:0'],'reason'=>['required','string','min:3','max:5000']]);

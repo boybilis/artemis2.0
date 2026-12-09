@@ -79,6 +79,7 @@ async function requestCourseAssessment(url, button) {
     button.disabled = true;
     try {
         const result = await apiRequest(`${url}${url.includes('?') ? '&' : '?'}retake_mode=${mode}`, control.password ? 'POST' : 'GET', control.password ? {access_password:control.password.value} : null);
+        if (result?.success) result.checkUrl = url.replace('/questions','/check');
         if (control.password) control.password.value = '';
         return result;
     } finally {

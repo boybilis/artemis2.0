@@ -15,6 +15,8 @@ class Subtopic extends Model
         'custom_assessment_type_id',
         'title',
         'instructions',
+        'assessment_enabled',
+        'assessment_settings',
         'assessment_requires_password',
         'assessment_password_hash',
         'assessment_pass_message',
@@ -37,7 +39,21 @@ class Subtopic extends Model
     ];
 
     protected $hidden = ['assessment_password_hash'];
-    protected $casts = ['assessment_requires_password' => 'boolean', 'zoom_starts_at' => 'datetime', 'zoom_ends_at' => 'datetime'];
+    protected $casts = ['assessment_settings'=>'array', 'assessment_enabled' => 'boolean', 'assessment_requires_password' => 'boolean', 'zoom_starts_at' => 'datetime', 'zoom_ends_at' => 'datetime'];
+
+    public function scopeLearnerVisible($query)
+    {
+        return $query->where(fn ($visible) => $visible->where('assessment_enabled', true)->orWhereIn('content_type', ['subtopic', 'zoom_link']));
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function ($item) {
+            if (!in_array($item->content_type, ['subtopic','zoom_link'], true) && $item->assessment_settings === null) {
+                $item->assessment_settings = app(\App\Services\AssessmentSettings::class)->defaults() + ['mode'=>'defaults'];
+            }
+        });
+    }
 
     public function topic()
     {

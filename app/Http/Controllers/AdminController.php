@@ -886,6 +886,7 @@ class AdminController extends Controller
             'question_count' => 'required|integer|min:1|max:5000',
         ]);
         $course->update([
+            'assessment_settings'=>app(\App\Services\AssessmentSettings::class)->configuration($request,$course),
             'mock_exam_passing_percentage' => $data['mock_exam_passing_percentage'],
             'mock_exam_maximum_attempts' => $data['mock_exam_maximum_attempts'] ?? null,
             'mock_exam_time_limit_minutes' => array_key_exists('timing_mode', $data)
@@ -916,6 +917,7 @@ class AdminController extends Controller
         if ($data['assessment_scope'] === 'topic') {
             $assessment = Topic::where('course_id', $course->id)->findOrFail($data['assessment_id']);
             $assessment->update([
+                'assessment_settings'=>app(\App\Services\AssessmentSettings::class)->configuration($request,$assessment),
                 'quiz_passing_percentage' => $data['passing_percentage'],
                 'assessment_time_limit_minutes' => array_key_exists('timing_mode', $data)
                     ? ($data['timing_mode'] === 'timed' ? $data['time_limit_minutes'] : null)
@@ -927,6 +929,7 @@ class AdminController extends Controller
             $assessment = Subtopic::whereHas('topic', fn ($query) => $query->where('course_id', $course->id))->findOrFail($data['assessment_id']);
             abort_unless(in_array($assessment->content_type, ['pre_test','post_test','practice_test','mock_exam'], true), 422);
             $assessment->update([
+                'assessment_settings'=>app(\App\Services\AssessmentSettings::class)->configuration($request,$assessment),
                 'passing_percentage' => $data['passing_percentage'],
                 'maximum_attempts' => $assessment->content_type === 'pre_test' ? 1
                     : (array_key_exists('maximum_attempts', $data) ? $data['maximum_attempts'] : $assessment->maximum_attempts),
@@ -943,6 +946,15 @@ class AdminController extends Controller
     }
 
     // ─── COURSE CRUD ──────────────────────────────────────────────
+    public function updateAssessmentDefaults(Request $request, $courseId)
+    {
+        Course::findOrFail($courseId);
+        abort_unless(Auth::user()->hasAdminAccess(),403);
+        app(\App\Services\AssessmentSettings::class)->saveDefaults($request);
+        AuditLog::create(['user_id'=>Auth::id(),'action'=>'Assessment Defaults Updated','description'=>'Updated default randomization, completion and behavior settings. Existing assessments unchanged.','ip_address'=>$request->ip()]);
+        return back()->with('success','Default assessment behavior saved. Existing tests keep their saved settings.');
+    }
+
     public function storeCourse(Request $request)
     {
         $isAdmin = Auth::user()->hasAdminAccess();
@@ -1239,6 +1251,7 @@ class AdminController extends Controller
                 DB::raw('COALESCE(topics.quiz_passing_percentage, 80) as passing_percentage'),
                 'topics.assessment_time_limit_minutes as time_limit_minutes',
                 'topics.assessment_question_count as question_limit',
+                'topics.assessment_settings',
                 DB::raw('NULL as maximum_attempts'), DB::raw('1 as sort_group'),
                 DB::raw('topics.id as sort_value'),
             ])->selectSub(QuizQuestion::selectRaw('COUNT(*)')->whereColumn('topic_id', 'topics.id')
@@ -1256,6 +1269,7 @@ class AdminController extends Controller
                 DB::raw('COALESCE(subtopics.passing_percentage, 80) as passing_percentage'),
                 'subtopics.assessment_time_limit_minutes as time_limit_minutes',
                 'subtopics.assessment_question_count as question_limit',
+                'subtopics.assessment_settings',
                 'subtopics.maximum_attempts', DB::raw('2 as sort_group'),
                 DB::raw('subtopics.id as sort_value'),
             ])->selectSub(QuizQuestion::selectRaw('COUNT(*)')->whereColumn('subtopic_id', 'subtopics.id'), 'question_count');
@@ -1508,6 +1522,7 @@ class AdminController extends Controller
     {
         if (!in_array($request->input('content_type'), ['pre_test','post_test','practice_test','mock_exam'], true)) return [];
         $validated = $request->validate([
+            'assessment_enabled' => 'sometimes|boolean',
             'assessment_requires_password' => 'sometimes|boolean',
             'assessment_access_password' => 'nullable|string|min:4|max:128',
             'assessment_pass_message' => 'nullable|string|max:5000',
@@ -1518,6 +1533,7 @@ class AdminController extends Controller
         if ($required && $request->filled('assessment_access_password')) $hash = \Illuminate\Support\Facades\Hash::make($validated['assessment_access_password']);
         if ($required && !$hash) throw \Illuminate\Validation\ValidationException::withMessages(['assessment_access_password'=>'Set a test access password when enabling password protection.']);
         $data = ['assessment_requires_password'=>$required, 'assessment_password_hash'=>$required ? $hash : null];
+        $data['assessment_enabled'] = $request->exists('assessment_enabled') ? $request->boolean('assessment_enabled') : ($sub ? (bool) $sub->assessment_enabled : true);
         foreach (['assessment_pass_message','assessment_fail_message'] as $field) {
             if (array_key_exists($field, $validated)) $data[$field] = $validated[$field];
         }
@@ -1676,7 +1692,7 @@ class AdminController extends Controller
             $data['video_filename'] = null;
         }
 
-        $sub->update($data);
+        app(\App\Services\AssessmentVisibility::class)->update($sub, $data);
 
         AuditLog::create([
             'user_id'     => Auth::id(),

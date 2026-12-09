@@ -16,6 +16,12 @@
     $isInstructor = trim(strtolower(Auth::user()->role)) === 'instructor' && !Auth::user()->is_admin;
 @endphp
 <style>
+    .assessment-behavior-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-top:1.25rem}
+    .assessment-behavior-settings>.field,.assessment-behavior-settings>.muted{grid-column:1/-1}
+    .assessment-behavior-settings>button{justify-self:start;grid-column:1/-1}
+    .assessment-behavior-settings>fieldset{min-width:0;margin:0!important}
+    .assessment-behavior-settings input[type="checkbox"]{flex:0 0 auto;width:18px;height:18px}
+    @media(max-width:700px){.assessment-behavior-settings{grid-template-columns:1fr}}
     .data-table.compact-question-bank { min-width:0; }
     body .data-table.compact-question-bank thead th { background:#48515f;color:#fff; }
     .compact-question-bank :is(th,td) { padding:.45rem .65rem; }
@@ -94,7 +100,7 @@
                                 @if($set->scope === 'mock')
                                     <button type="button" class="status info mock-settings-badge mock-exam-settings-badge" onclick="openModal('mockExamSettingsModal')">{{ $set->maximum_attempts ? $set->maximum_attempts . ' maximum tries' : 'Unlimited tries' }} · Modify</button>
                                 @else
-                                    <button type="button" class="status info mock-settings-badge assessment-pass-rule-badge" data-scope="{{ $set->scope }}" data-content-type="{{ $set->content_type }}" data-maximum-attempts="{{ $set->maximum_attempts }}" data-id="{{ $set->id }}" data-label="{{ $setLabel }}" data-percentage="{{ $set->passing_percentage }}" data-time-limit="{{ $set->time_limit_minutes ?: '' }}" data-question-count="{{ $set->question_limit ?: $set->question_count }}">Edit assessment rules</button>
+                                    <button type="button" class="status info mock-settings-badge assessment-pass-rule-badge" data-rules="{{ $set->assessment_settings ?: '{}' }}" data-scope="{{ $set->scope }}" data-content-type="{{ $set->content_type }}" data-maximum-attempts="{{ $set->maximum_attempts }}" data-id="{{ $set->id }}" data-label="{{ $setLabel }}" data-percentage="{{ $set->passing_percentage }}" data-time-limit="{{ $set->time_limit_minutes ?: '' }}" data-question-count="{{ $set->question_limit ?: $set->question_count }}">Edit assessment rules</button>
                                 @endif
                             </td>
                             <td><span class="status info">Instructor defined</span></td>
@@ -112,8 +118,17 @@
     </section>
 </div>
 
+@if(Auth::user()->hasAdminAccess())<button type="button" class="btn-ghost" onclick="openModal('assessmentDefaultsModal')">Default Assessment Behavior</button>@endif
+<div id="assessmentDefaultsModal" class="admin-modal">
+    <form method="POST" action="{{ route('admin.content.assessment-defaults',$course->id) }}" class="admin-modal-content" style="max-width:1000px">
+        @csrf
+        <div class="admin-modal-header"><h3 class="admin-modal-title">Default Assessment Behavior</h3><button type="button" class="admin-modal-close" onclick="closeModal('assessmentDefaultsModal')">&times;</button></div>
+        <div class="admin-modal-body"><p>Used for new course assessments across all courses. Existing tests keep their saved settings.</p>@include('admin.content.partials.assessment-behavior-settings',['defaultsEditor'=>true,'values'=>app(\App\Services\AssessmentSettings::class)->defaults()])</div>
+        <div class="admin-modal-footer"><button type="button" class="btn-ghost" onclick="closeModal('assessmentDefaultsModal')">Cancel</button><button class="btn-primary">Save Defaults</button></div>
+    </form>
+</div>
 <div id="mockExamSettingsModal" class="admin-modal">
-    <form method="POST" action="{{ route('admin.content.mock-exam.settings', $course->id) }}" class="admin-modal-content" style="max-width:520px">
+    <form method="POST" action="{{ route('admin.content.mock-exam.settings', $course->id) }}" class="admin-modal-content" style="max-width:1000px">
         @csrf
         <div class="admin-modal-header"><h3 class="admin-modal-title">Mock Exam Settings</h3><button type="button" class="admin-modal-close" onclick="closeModal('mockExamSettingsModal')">&times;</button></div>
         <div class="admin-modal-body">
@@ -123,13 +138,14 @@
             <div class="field" style="margin-top:1rem"><label>Maximum number of tries</label><select name="mock_exam_maximum_attempts"><option value="">Unlimited</option>@foreach([1,2,3,4,5] as $attempt)<option value="{{ $attempt }}" {{ (int) $course->mock_exam_maximum_attempts === $attempt ? 'selected' : '' }}>{{ $attempt }}</option>@endforeach</select></div>
             <div class="field" style="margin-top:1rem"><label>Time limit</label><select name="timing_mode" onchange="this.closest('.admin-modal-body').querySelector('.mock-time-field').style.display=this.value==='timed'?'block':'none'"><option value="unlimited" {{ $course->mock_exam_time_limit_minutes ? '' : 'selected' }}>No time limit</option><option value="timed" {{ $course->mock_exam_time_limit_minutes ? 'selected' : '' }}>Timed exam</option></select></div>
             <div class="field mock-time-field" style="margin-top:1rem;display:{{ $course->mock_exam_time_limit_minutes ? 'block' : 'none' }}"><label>Minutes to complete</label><input type="number" name="time_limit_minutes" min="1" max="1440" value="{{ $course->mock_exam_time_limit_minutes }}"></div>
+            @include('admin.content.partials.assessment-behavior-settings',['defaultsEditor'=>false,'values'=>$course->assessment_settings ?? []])
         </div>
         <div class="admin-modal-footer"><button type="button" class="btn-ghost" onclick="closeModal('mockExamSettingsModal')">Cancel</button><button type="submit" class="btn-primary">Save Mock Exam Settings</button></div>
     </form>
 </div>
 
 <div id="assessmentPassRuleModal" class="admin-modal">
-    <form method="POST" action="{{ route('admin.content.assessments.pass-rule', $course->id) }}" class="admin-modal-content" style="max-width:500px">
+    <form method="POST" action="{{ route('admin.content.assessments.pass-rule', $course->id) }}" class="admin-modal-content" style="max-width:1000px">
         @csrf
         <input type="hidden" id="pass_rule_scope" name="assessment_scope">
         <input type="hidden" id="pass_rule_assessment_id" name="assessment_id">
@@ -142,6 +158,7 @@
             <p class="muted" style="margin:.75rem 0 0;font-size:.78rem;line-height:1.5">The default is 80%. This rule is used when the learner's scored submission is evaluated.</p>
             <div class="field" style="margin-top:1rem"><label for="pass_rule_timing_mode">Time limit</label><select id="pass_rule_timing_mode" name="timing_mode" onchange="syncAssessmentTimingField('pass_rule')"><option value="unlimited">No time limit</option><option value="timed">Timed exam</option></select></div>
             <div class="field" id="pass_rule_time_limit_field" style="display:none;margin-top:1rem"><label for="pass_rule_time_limit_minutes">Minutes to complete</label><input id="pass_rule_time_limit_minutes" type="number" name="time_limit_minutes" min="1" max="1440" step="1" placeholder="Example: 30"></div>
+            @include('admin.content.partials.assessment-behavior-settings',['defaultsEditor'=>false,'values'=>[]])
         </div>
         <div class="admin-modal-footer"><button type="button" class="btn-ghost" onclick="closeModal('assessmentPassRuleModal')">Cancel</button><button type="submit" class="btn-primary">Save Assessment Rules</button></div>
     </form>
@@ -583,10 +600,32 @@
         if (!timed) input.value = '';
     }
 
+    const currentAssessmentDefaults = @json(app(\App\Services\AssessmentSettings::class)->defaults());
+    const legacyAssessmentBehavior = @json(\App\Services\AssessmentSettings::BASE);
+    function loadAssessmentBehavior(form, rules) {
+        const values = {...legacyAssessmentBehavior, ...rules};
+        form.querySelector('[name="settings_mode"]').value = rules.mode || 'custom';
+        form.querySelector('[name="apply_defaults"]').value = '0';
+        form.querySelectorAll('[data-behavior-key]').forEach(input => { input.checked = Boolean(values[input.dataset.behaviorKey]); });
+        setAssessmentSettingsMode(form.querySelector('[name="settings_mode"]'));
+    }
+    function setAssessmentSettingsMode(select) {
+        select.closest('form').querySelectorAll('[data-behavior-key]').forEach(input => input.disabled = select.value === 'defaults');
+    }
+    function applyCurrentAssessmentDefaults(button) {
+        const form = button.closest('form');
+        form.querySelector('[name="settings_mode"]').value = 'defaults';
+        form.querySelector('[name="apply_defaults"]').value = '1';
+        form.querySelectorAll('[data-behavior-key]').forEach(input => { input.checked = Boolean(currentAssessmentDefaults[input.dataset.behaviorKey]); });
+        setAssessmentSettingsMode(form.querySelector('[name="settings_mode"]'));
+    }
+    loadAssessmentBehavior(document.querySelector('#mockExamSettingsModal form'), @json($course->assessment_settings ?? []));
+
     document.addEventListener('click', event => {
         const button = event.target.closest('.assessment-pass-rule-badge');
         if (!button) return;
             document.getElementById('pass_rule_scope').value = button.dataset.scope;
+            loadAssessmentBehavior(document.querySelector('#assessmentPassRuleModal form'), JSON.parse(button.dataset.rules || '{}'));
             document.getElementById('pass_rule_assessment_id').value = button.dataset.id;
             document.getElementById('pass_rule_assessment_label').textContent = button.dataset.label;
             document.getElementById('pass_rule_percentage').value = button.dataset.percentage || '80';

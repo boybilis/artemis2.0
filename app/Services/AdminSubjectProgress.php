@@ -16,7 +16,7 @@ class AdminSubjectProgress
 
         $topics = Topic::where('course_id', $courseId)->where('status', 'approved')
             ->whereIn('subject_id', $subjects->getCollection()->pluck('id'))
-            ->with(['subtopics' => fn ($query) => $query->where('status', 'approved')->orderBy('id')])
+            ->with(['subtopics' => fn ($query) => $query->learnerVisible()->where('status', 'approved')->orderBy('id')])
             ->get(['id', 'subject_id', 'title']);
         $progress = UserProgress::where('user_id', $user->id)->where('course_id', $courseId)
             ->whereIn('topic_id', $topics->pluck('id'))->pluck('max_unlocked_index', 'topic_id');
