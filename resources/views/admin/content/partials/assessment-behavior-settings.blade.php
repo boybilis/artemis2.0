@@ -13,13 +13,15 @@
     <button type="button" class="btn-ghost" onclick="applyCurrentAssessmentDefaults(this)">Apply current defaults</button>
     <p class="muted">Default settings are copied when a test is created or when you explicitly apply them. Changing defaults will not silently change existing tests. Passing rules, time limits and retakes remain per assessment.</p>
     @endunless
+    <div class="assessment-behavior-groups">
     @foreach($groups as $heading=>$fields)
-    <fieldset style="border:1px solid var(--border);border-radius:12px;padding:1rem;margin-top:1rem">
-        <legend>{{ $heading }}</legend>
+    <fieldset class="assessment-settings-group" data-settings-group="{{ strtolower($heading) }}">
+        <legend class="assessment-settings-legend">{{ $heading }}</legend>
         @foreach($fields as $key=>$label)
         <input type="hidden" name="{{ $key }}" value="0">
-        <label style="display:flex;align-items:center;gap:.65rem;margin:.75rem 0"><input type="checkbox" name="{{ $key }}" value="1" data-behavior-key="{{ $key }}" @checked($values[$key] ?? \App\Services\AssessmentSettings::BASE[$key])> {{ $label }}</label>
+        <label class="assessment-settings-option"><input type="checkbox" name="{{ $key }}" value="1" data-behavior-key="{{ $key }}" @checked($values[$key] ?? \App\Services\AssessmentSettings::BASE[$key])> <span>{{ $label }}</span></label>
         @endforeach
     </fieldset>
     @endforeach
+    </div>
 </div>

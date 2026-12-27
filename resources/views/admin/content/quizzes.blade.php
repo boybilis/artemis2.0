@@ -19,9 +19,21 @@
     .assessment-behavior-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-top:1.25rem}
     .assessment-behavior-settings>.field,.assessment-behavior-settings>.muted{grid-column:1/-1}
     .assessment-behavior-settings>button{justify-self:start;grid-column:1/-1}
-    .assessment-behavior-settings>fieldset{min-width:0;margin:0!important}
-    .assessment-behavior-settings input[type="checkbox"]{flex:0 0 auto;width:18px;height:18px}
-    @media(max-width:700px){.assessment-behavior-settings{grid-template-columns:1fr}}
+    .assessment-behavior-settings>.muted{font-size:.78rem;line-height:1.55;margin:.25rem 0}
+    .assessment-behavior-groups{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"randomization completion" "behavior completion";gap:1rem;align-items:start}
+    .assessment-settings-group{min-width:0;margin:0;padding:.75rem 1rem;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+    .assessment-settings-group[data-settings-group="randomization"]{grid-area:randomization}
+    .assessment-settings-group[data-settings-group="completion"]{grid-area:completion}
+    .assessment-settings-group[data-settings-group="behavior"]{grid-area:behavior}
+    .assessment-settings-legend{padding:0 .35rem;font-family:'Outfit',sans-serif;font-size:1rem;font-weight:600;line-height:1.4;color:var(--text)}
+    .assessment-settings-option{display:flex;align-items:flex-start;gap:.65rem;margin:.65rem 0;font-family:'Plus Jakarta Sans',sans-serif;font-size:.875rem;font-weight:500;line-height:1.55;color:var(--text);cursor:pointer}
+    .assessment-settings-option>span{min-width:0;overflow-wrap:anywhere}
+    .assessment-behavior-settings input[type="checkbox"]{flex:0 0 auto;width:16px;height:16px;margin:.2rem 0 0;accent-color:var(--brand-aqua-strong,#07849a)}
+    .assessment-behavior-settings input[type="checkbox"]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+    #assessmentDefaultsModal .admin-modal-title{font-family:'Outfit',sans-serif;font-size:1.25rem;font-weight:600;line-height:1.4}
+    #assessmentDefaultsModal .admin-modal-header .panel-label{margin:0 0 .25rem}
+    #assessmentDefaultsModal .assessment-defaults-intro{margin:0;color:var(--text-muted);font-size:.875rem;line-height:1.6}
+    @media(max-width:700px){.assessment-behavior-settings{grid-template-columns:1fr}.assessment-behavior-groups{grid-template-columns:1fr;grid-template-areas:"randomization" "completion" "behavior"}}
     .data-table.compact-question-bank { min-width:0; }
     body .data-table.compact-question-bank thead th { background:#48515f;color:#fff; }
     .compact-question-bank :is(th,td) { padding:.45rem .65rem; }
@@ -119,11 +131,11 @@
     </section>
 </div>
 
-<div id="assessmentDefaultsModal" class="admin-modal">
+<div id="assessmentDefaultsModal" class="admin-modal" role="dialog" aria-modal="true" aria-labelledby="assessment-defaults-title">
     <form method="POST" action="{{ route('admin.content.assessment-defaults',$course->id) }}" class="admin-modal-content" style="max-width:1000px">
         @csrf
-        <div class="admin-modal-header"><h3 class="admin-modal-title">Default Assessment Behavior</h3><button type="button" class="admin-modal-close" onclick="closeModal('assessmentDefaultsModal')">&times;</button></div>
-        <div class="admin-modal-body"><p>Used for new course assessments across all courses. Existing tests keep their saved settings.</p>@include('admin.content.partials.assessment-behavior-settings',['defaultsEditor'=>true,'values'=>app(\App\Services\AssessmentSettings::class)->defaults()])</div>
+        <div class="admin-modal-header"><div><p class="panel-label">Assessment defaults</p><h3 id="assessment-defaults-title" class="admin-modal-title">Default Assessment Behavior</h3></div><button type="button" class="admin-modal-close" onclick="closeModal('assessmentDefaultsModal')" aria-label="Close default assessment settings">&times;</button></div>
+        <div class="admin-modal-body"><p class="assessment-defaults-intro">Used for new course assessments across all courses. Existing tests keep their saved settings.</p>@include('admin.content.partials.assessment-behavior-settings',['defaultsEditor'=>true,'values'=>app(\App\Services\AssessmentSettings::class)->defaults()])</div>
         <div class="admin-modal-footer"><button type="button" class="btn-ghost" onclick="closeModal('assessmentDefaultsModal')">Cancel</button><button class="btn-primary">Save Defaults</button></div>
     </form>
 </div>
