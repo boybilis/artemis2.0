@@ -71,12 +71,13 @@
     <section class="panel" data-ajax-table="assessment-sets-table">
         <div style="display:flex;align-items:end;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1rem">
             <div><p class="panel-label">Assessment sets</p><h2 class="panel-title" style="margin-bottom:0">Assessments</h2></div>
-            <form action="{{ route('admin.content.quizzes', $course->id) }}" method="GET" data-assessment-sets-search style="display:flex;gap:.5rem;margin:0">
+            <form action="{{ route('admin.content.quizzes', $course->id) }}" method="GET" data-assessment-sets-search style="display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:0;max-width:100%">
                 <input type="hidden" name="subject_id" value="{{ $managedSubject->id }}">
                 @if(request('search'))<input type="hidden" name="search" value="{{ request('search') }}">@endif
-                <input type="search" name="sets_search" value="{{ request('sets_search') }}" placeholder="Search assessment sets..." aria-label="Search assessment sets" style="padding:.5rem 1rem;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);min-width:250px">
+                <input type="search" name="sets_search" value="{{ request('sets_search') }}" placeholder="Search assessment sets..." aria-label="Search assessment sets" style="padding:.5rem 1rem;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);width:250px;min-width:0;max-width:100%;flex:1 1 180px">
                 <button type="submit" class="btn-primary" style="padding:.5rem 1rem">Search</button>
                 @if(request('sets_search'))<a href="{{ route('admin.content.quizzes', array_filter(['course' => $course->id, 'subject_id' => $managedSubject->id, 'search' => request('search')])) }}" data-assessment-sets-clear class="btn-ghost" style="padding:.5rem .75rem;text-decoration:none">Clear</a>@endif
+                @if(Auth::user()->hasAdminAccess())<button type="button" class="btn-ghost" onclick="openModal('assessmentDefaultsModal')" style="padding:.5rem .85rem;white-space:nowrap" aria-haspopup="dialog" aria-controls="assessmentDefaultsModal">Default Settings</button>@endif
             </form>
         </div>
         <div class="table-wrap">
@@ -118,7 +119,6 @@
     </section>
 </div>
 
-@if(Auth::user()->hasAdminAccess())<button type="button" class="btn-ghost" onclick="openModal('assessmentDefaultsModal')">Default Assessment Behavior</button>@endif
 <div id="assessmentDefaultsModal" class="admin-modal">
     <form method="POST" action="{{ route('admin.content.assessment-defaults',$course->id) }}" class="admin-modal-content" style="max-width:1000px">
         @csrf
