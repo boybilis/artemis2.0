@@ -210,6 +210,8 @@
                                         data-response-config="{{ base64_encode(json_encode($question->response_config)) }}"
                                         data-image-url="{{ $question->imageUrl() }}"
                                         data-image-position="{{ $question->image_position ?? 'before' }}"
+                                        data-reference-type="{{ $question->reference_type ?? 'image' }}"
+                                        data-reference-text="{{ base64_encode($question->referenceText() ?? '') }}"
                                         data-rationale="{{ base64_encode($question->rationale ?? '') }}"
                                         data-rationale-video="{{ $question->rationale_video_url }}"
                                         aria-label="Preview question" title="Preview question"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
@@ -239,6 +241,8 @@
                                             data-answers="{{ json_encode($question->correct_answers ?: [$question->answer]) }}"
                                             data-image-url="{{ $question->imageUrl() }}"
                                             data-image-position="{{ $question->image_position ?? 'before' }}"
+                                            data-reference-type="{{ $question->reference_type ?? 'image' }}"
+                                            data-reference-text="{{ base64_encode($question->referenceText() ?? '') }}"
                                             aria-label="Edit question" title="Edit question">
                                         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 5 5L8 21H3v-5zM13 6l5 5"/></svg>
                                     </button>
@@ -452,16 +456,18 @@
                 </div>
 
                 <div class="field">
-                    <label for="q_image">Reference Image (optional)</label>
-                    <input type="file" id="q_image" name="question_image" accept="image/jpeg,image/png,image/webp,image/gif">
+                    <label for="q_reference_type">Question references</label>
+                    <select id="q_reference_type" name="reference_type" onchange="syncQuestionReferenceFields()"><option value="image">Reference Image</option><option value="text">Text</option></select>
                 </div>
                 <div class="field">
-                    <label for="q_image_position">Reference image placement</label>
+                    <label for="q_image_position">Reference placement</label>
                     <select id="q_image_position" name="image_position">
                         <option value="before">Before the question</option>
                         <option value="after">After the question</option>
                     </select>
                 </div>
+                <div class="field full" id="q_reference_image_field"><label for="q_image">Upload reference image (optional)</label><input type="file" id="q_image" name="question_image" accept="image/jpeg,image/png,image/webp,image/gif"></div>
+                <div class="field full" id="q_reference_text_field" style="display:none"><label for="q_reference_text">Reference text</label><textarea id="q_reference_text" name="reference_text" rows="8" maxlength="50000" placeholder="Enter the passage, case information, or other supporting details."></textarea><small>Up to 50,000 characters. Paragraphs and line breaks are preserved. Text is displayed as plain text.</small></div>
                 <input type="hidden" id="remove_question_image" name="remove_question_image" value="0">
                 <div class="field full" id="q_image_preview_wrap" style="display:none;">
                         <img id="q_image_preview" alt="Question image preview" style="max-width:100%; max-height:240px; object-fit:contain; border-radius:8px; border:1px solid var(--border);">
@@ -506,6 +512,7 @@
           <article class="preview-question-card">
             <span id="bank_preview_response_label" class="preview-response-label">Multiple Choice</span>
             <div id="bank_preview_image_wrap" style="display:none;text-align:center;margin-bottom:1rem"><img id="bank_preview_image" alt="Question support" style="max-width:100%;max-height:360px;object-fit:contain;border-radius:10px;border:1px solid var(--border)"></div>
+            <div id="bank_preview_reference_text" style="display:none;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;padding:1rem;border:1px solid var(--border);border-radius:10px;margin-bottom:1rem"></div>
             <h3 id="bank_preview_question"></h3>
             <p id="bank_preview_instruction" class="preview-answer-instruction">Select the best answer.</p>
             <div id="bank_preview_response" class="options-list"></div>
@@ -659,6 +666,10 @@
         document.getElementById('q_scoring_method').value = 'all_or_nothing';
         document.getElementById('q_image').value = '';
         document.getElementById('q_image_position').value = 'before';
+        document.getElementById('q_reference_type').value = 'image';
+        document.getElementById('q_reference_text').value = '';
+        document.getElementById('q_image_preview').removeAttribute('src');
+        syncQuestionReferenceFields();
         document.getElementById('remove_question_image').value = '0';
         document.getElementById('q_image_preview_wrap').style.display = 'none';
         renderQuestionOptions(['', '', '', ''], [0]);
@@ -779,12 +790,23 @@
         renderQuestionOptions(state.options, adjustedAnswers);
     }
 
+    function syncQuestionReferenceFields() {
+        const text = document.getElementById('q_reference_type').value === 'text';
+        document.getElementById('q_reference_image_field').style.display = text ? 'none' : '';
+        document.getElementById('q_image').disabled = text;
+        document.getElementById('q_reference_text_field').style.display = text ? '' : 'none';
+        document.getElementById('q_reference_text').disabled = !text;
+        document.getElementById('q_reference_text').required = text;
+        const preview = document.getElementById('q_image_preview');
+        document.getElementById('q_image_preview_wrap').style.display = !text && preview.getAttribute('src') ? 'block' : 'none';
+    }
+
     function showQuestionImage(url) {
         const previewWrap = document.getElementById('q_image_preview_wrap');
         const preview = document.getElementById('q_image_preview');
         if (url) {
             preview.src = url;
-            previewWrap.style.display = 'block';
+            previewWrap.style.display = document.getElementById('q_reference_type').value === 'text' ? 'none' : 'block';
         } else {
             preview.removeAttribute('src');
             previewWrap.style.display = 'none';
@@ -819,6 +841,9 @@
             const answers = JSON.parse(btn.dataset.answers);
             const imageUrl = btn.dataset.imageUrl;
             document.getElementById('q_image_position').value = btn.dataset.imagePosition || 'before';
+            document.getElementById('q_reference_type').value = btn.dataset.referenceType || 'image';
+            document.getElementById('q_reference_text').value = decodePreviewText(btn.dataset.referenceText);
+            syncQuestionReferenceFields();
             const matrixConfig = btn.dataset.responseConfig ? JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(btn.dataset.responseConfig), c => c.charCodeAt(0)))) : null;
 
             document.getElementById('modalTitle').textContent = 'Edit Question';
@@ -881,6 +906,11 @@
         const imageWrap = document.getElementById('bank_preview_image_wrap');
         const image = document.getElementById('bank_preview_image');
         const questionHeading = document.getElementById('bank_preview_question');
+        const referenceText = document.getElementById('bank_preview_reference_text');
+        referenceText.textContent = decodePreviewText(button.dataset.referenceText);
+        referenceText.style.display = referenceText.textContent ? 'block' : 'none';
+        if (button.dataset.imagePosition === 'after') questionHeading.after(referenceText);
+        else questionHeading.before(referenceText);
         if (button.dataset.imagePosition === 'after') questionHeading.after(imageWrap);
         else questionHeading.before(imageWrap);
         if (button.dataset.imageUrl) { image.src = button.dataset.imageUrl; imageWrap.style.display = 'block'; }

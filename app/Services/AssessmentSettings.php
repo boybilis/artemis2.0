@@ -53,7 +53,7 @@ class AssessmentSettings
             $options = array_map(fn ($index) => $options[$index], $order);
             $maps[$question->id] = $order;
         }
-        return ['id'=>$question->id, 'question'=>$question->question, 'imageUrl'=>$question->imageUrl(), 'imagePosition'=>$question->image_position ?? 'before',
+        return ['id'=>$question->id, 'question'=>$question->question, 'imageUrl'=>$question->imageUrl(), 'imagePosition'=>$question->image_position ?? 'before', 'referenceText'=>$question->referenceText(),
             'options'=>$options, 'responseType'=>$question->response_type, 'responseConfig'=>$question->learnerResponseConfig(), 'maximumPoints'=>(float)$question->maximum_points];
     }
 

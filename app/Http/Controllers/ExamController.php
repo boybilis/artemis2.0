@@ -183,7 +183,7 @@ class ExamController extends Controller
     {
         $questions = app(AssessmentQuestionSelector::class)->select($this->previewAssessment($course, $subtopic), min(200, $subtopic->assessment_question_count ?: 200));
         return response()->json(['questions'=>$questions->map(fn ($q) => [
-            'id'=>$q->id, 'question'=>$q->question, 'imageUrl'=>$q->imageUrl(), 'imagePosition'=>$q->image_position ?? 'before',
+            'id'=>$q->id, 'question'=>$q->question, 'imageUrl'=>$q->imageUrl(), 'imagePosition'=>$q->image_position ?? 'before', 'referenceText'=>$q->referenceText(),
             'options'=>$q->options, 'responseType'=>$q->response_type, 'responseConfig'=>$q->learnerResponseConfig(), 'maximumPoints'=>(float) $q->maximum_points,
         ]), 'timeLimitMinutes'=>$subtopic->assessment_time_limit_minutes])->header('Cache-Control', 'private, no-store');
     }
@@ -202,7 +202,7 @@ class ExamController extends Controller
             $grade = $question->gradeAnswer($answer);
             $earned += $grade['earned'];
             $possible += $grade['possible'];
-            $review[] = ['question'=>$question->question, 'imageUrl'=>$question->imageUrl(), 'imagePosition'=>$question->image_position ?? 'before',
+            $review[] = ['question'=>$question->question, 'imageUrl'=>$question->imageUrl(), 'imagePosition'=>$question->image_position ?? 'before', 'referenceText'=>$question->referenceText(),
                 'learnerAnswer'=>$question->formatAnswerForReview($answer), 'correctAnswer'=>$question->correctAnswerForReview(), 'rationale'=>$question->rationale, 'rationaleVideoUrl'=>$question->rationale_video_url, 'correct'=>$grade['correct']];
         }
         return response()->json(['score'=>$earned, 'total'=>$possible, 'questions'=>$review,
@@ -274,7 +274,7 @@ class ExamController extends Controller
                 $submitted = $behavior->originalAnswer($question,$submitted,$delivery['maps'] ?? []);
                 $grade = $question->gradeAnswer($submitted);
                 $earned += $grade['earned']; $possible += $grade['possible'];
-                $reviewItem = ['questionId'=>$question->id,'question'=>$question->question,'imageUrl'=>$question->imageUrl(),'imagePosition'=>$question->image_position ?? 'before','learnerAnswer'=>$question->formatAnswerForReview($submitted),'correctAnswer'=>$question->correctAnswerForReview(),'rationale'=>$question->rationale ?: 'No rationale was provided.','rationaleVideoUrl'=>$question->rationale_video_url,'correct'=>(bool)$grade['correct']];
+                $reviewItem = ['questionId'=>$question->id,'question'=>$question->question,'referenceText'=>$question->referenceText(),'imageUrl'=>$question->imageUrl(),'imagePosition'=>$question->image_position ?? 'before','learnerAnswer'=>$question->formatAnswerForReview($submitted),'correctAnswer'=>$question->correctAnswerForReview(),'rationale'=>$question->rationale ?: 'No rationale was provided.','rationaleVideoUrl'=>$question->rationale_video_url,'correct'=>(bool)$grade['correct']];
                 $reviewQuestions[] = $reviewItem;
                 if ($grade['correct']) $score++; else $incorrectQuestions[] = $reviewItem;
             }
@@ -445,7 +445,7 @@ class ExamController extends Controller
                 $grade = $q->gradeAnswer($submitted);
                 $pointsEarned += $grade['earned'];
                 $pointsPossible += $grade['possible'];
-                $reviewItem = ['questionId'=>$q->id,'question'=>$q->question,'imageUrl'=>$q->imageUrl(),'imagePosition'=>$q->image_position ?? 'before','learnerAnswer'=>$q->formatAnswerForReview($submitted),'correctAnswer'=>$q->correctAnswerForReview(),'rationale'=>$q->rationale ?: 'No rationale was provided.','rationaleVideoUrl'=>$q->rationale_video_url,'correct'=>(bool)$grade['correct']];
+                $reviewItem = ['questionId'=>$q->id,'question'=>$q->question,'referenceText'=>$q->referenceText(),'imageUrl'=>$q->imageUrl(),'imagePosition'=>$q->image_position ?? 'before','learnerAnswer'=>$q->formatAnswerForReview($submitted),'correctAnswer'=>$q->correctAnswerForReview(),'rationale'=>$q->rationale ?: 'No rationale was provided.','rationaleVideoUrl'=>$q->rationale_video_url,'correct'=>(bool)$grade['correct']];
                 $reviewQuestions[] = $reviewItem;
                 if ($grade['correct']) $score++; else $incorrectQuestions[] = $reviewItem;
             }

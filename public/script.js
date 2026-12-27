@@ -3400,6 +3400,15 @@ async function renderQuestion() {
         qTextEl.style.color = 'var(--text)';
     }
     const questionImageContainer = $('question-image-container');
+    const questionReferenceText = $('question-reference-text');
+    if (questionReferenceText) {
+        questionReferenceText.textContent = q.referenceText || '';
+        questionReferenceText.style.display = q.referenceText ? 'block' : 'none';
+        if (qTextEl) {
+            if (q.imagePosition === 'after') qTextEl.after(questionReferenceText);
+            else qTextEl.before(questionReferenceText);
+        }
+    }
     const questionImage = $('question-image');
     if (questionImageContainer && qTextEl) {
         if (q.imagePosition === 'after') qTextEl.after(questionImageContainer);
@@ -3464,6 +3473,11 @@ async function renderQuestion() {
             const escapeText=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));
             const blanks=new Map((config.blanks||[]).map(blank=>[blank.key,blank]));let cursor=0,html='<p class="cloze-question-text">',match;const regex=/{{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*}}/g;const template=config.template||q.question||'';
             while((match=regex.exec(template))){html+=escapeText(template.slice(cursor,match.index));const blank=blanks.get(match[1]);html+=blank?`<select class="cloze-answer-select" data-key="${escapeText(blank.key)}"><option value="">Select an answer</option>${blank.options.map(option=>`<option value="${escapeText(option.value)}">${escapeText(option.label)}</option>`).join('')}</select>`:escapeText(match[0]);cursor=regex.lastIndex}html+=escapeText(template.slice(cursor))+'</p>';opts.innerHTML=html;
+            if (q.imagePosition === 'after') {
+                const passage = opts.querySelector('.cloze-question-text');
+                if (passage && questionImageContainer) passage.after(questionImageContainer);
+                if (passage && questionReferenceText) passage.after(questionReferenceText);
+            }
             const selects=[...opts.querySelectorAll('.cloze-answer-select')];
             selects.forEach(select=>{select.value=selected[select.dataset.key]||'';select.addEventListener('change',()=>{if(select.value)selected[select.dataset.key]=select.value;else delete selected[select.dataset.key];if(nextBtn)nextBtn.disabled=!selects.every(item=>item.value)})});
             if(nextBtn)nextBtn.disabled=!selects.every(item=>item.value);
@@ -3801,8 +3815,10 @@ function renderAssessmentSummaryQuestion(index) {
     detail.innerHTML = `
         <div class="assessment-summary-detail-heading"><span>Question ${index + 1} of ${assessmentSummaryQuestions.length}</span>${typeof item.correct === 'boolean' ? `<strong class="${item.correct ? 'result-correct' : 'result-wrong'}">${item.correct ? 'Correct' : 'Incorrect'}</strong>` : ''}</div>
         ${item.imageUrl && item.imagePosition !== 'after' ? `<img class="assessment-summary-detail-image" src="${escapeHtml(item.imageUrl)}" alt="Question reference">` : ''}
+        ${item.referenceText && item.imagePosition !== 'after' ? `<div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;margin-bottom:1rem">${escapeHtml(item.referenceText)}</div>` : ''}
         <h3>${escapeHtml(item.question || 'Question')}</h3>
         ${item.imageUrl && item.imagePosition === 'after' ? `<img class="assessment-summary-detail-image" src="${escapeHtml(item.imageUrl)}" alt="Question reference">` : ''}
+        ${item.referenceText && item.imagePosition === 'after' ? `<div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;margin-bottom:1rem">${escapeHtml(item.referenceText)}</div>` : ''}
         ${Object.hasOwn(item,'learnerAnswer') ? `<div class="assessment-summary-answer-card ${typeof item.correct === 'boolean' ? (item.correct ? 'answer-correct' : 'answer-wrong') : ''}"><span>Your answer</span><p>${escapeHtml(item.learnerAnswer || 'No answer')}</p></div>` : ''}
         ${Object.hasOwn(item,'correctAnswer') ? `<div class="assessment-summary-answer-card answer-correct"><span>Correct answer</span><p>${escapeHtml(item.correctAnswer || '')}</p></div>` : ''}
         ${Object.hasOwn(item,'rationale') ? `<div class="assessment-summary-rationale-card"><span>Rationale</span><p>${escapeHtml(item.rationale || 'No rationale was provided.')}</p>${item.rationaleImageUrl ? `<img class="assessment-summary-rationale-image" src="${escapeHtml(item.rationaleImageUrl)}" alt="Rationale reference">` : ''}${rationaleVideoHtml(item.rationaleVideoUrl) || (item.rationaleVideoUrl ? `<a class="assessment-summary-rationale-video" href="${escapeHtml(item.rationaleVideoUrl)}" target="_blank" rel="noopener noreferrer">Watch rationale video</a>` : '')}</div>` : ''}`;

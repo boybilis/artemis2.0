@@ -1786,12 +1786,15 @@ class AdminController extends Controller
             'correct_answers.*' => 'integer|min:0',
             'question_image' => 'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:5120',
             'image_position' => 'sometimes|required|in:before,after',
+            'reference_type' => 'sometimes|required|in:image,text',
+            'reference_text' => 'nullable|required_if:reference_type,text|string|max:50000',
             'remove_question_image' => 'nullable|boolean',
             'response_config' => 'required_if:response_type,grid,cloze,highlight|nullable|json',
             'maximum_points' => 'nullable|numeric|min:0.01|max:9999',
             'scoring_method' => 'nullable|in:all_or_nothing,partial_credit',
         ]);
         $data['category'] = $data['category'] ?? 'general';
+        if (array_key_exists('reference_type',$data) && $data['reference_type'] === 'image') $data['reference_text'] = null;
         $automaticSubject = null;
         $needsAutomaticScope = $customType
             ? empty($data['topic_id'])
@@ -1866,7 +1869,7 @@ class AdminController extends Controller
                 'topic_id' => $data['topic_id'] ?? null, 'subtopic_id' => $data['subtopic_id'] ?? null, 'course_id' => $courseId,
                 'question_type' => $data['question_type'], 'response_type' => $data['response_type'], 'category' => $data['category'],
                 'question' => $data['question'], 'rationale' => $data['rationale'] ?? null, 'options' => [], 'answer' => 0, 'correct_answers' => [],
-                ...array_intersect_key($data, ['image_position' => true, 'rationale_video_url' => true]),
+                ...array_intersect_key($data, ['image_position' => true, 'rationale_video_url' => true, 'reference_type'=>true, 'reference_text'=>true]),
                 ...($customType ? ['__custom_type_id' => $customType->id] : []),
                 ...($automaticSubject ? ['__subject_id' => $automaticSubject->id] : []),
                 'response_config' => $config, 'maximum_points' => $data['maximum_points'] ?? ($config['maximum_points'] ?? 1),
@@ -1909,7 +1912,7 @@ class AdminController extends Controller
             'answer' => $answers[0],
             'correct_answers' => $answers,
             'response_config' => null,
-            ...array_intersect_key($data, ['image_position' => true, 'rationale_video_url' => true]),
+            ...array_intersect_key($data, ['image_position' => true, 'rationale_video_url' => true, 'reference_type'=>true, 'reference_text'=>true]),
             ...($customType ? ['__custom_type_id' => $customType->id] : []),
             ...($automaticSubject ? ['__subject_id' => $automaticSubject->id] : []),
             'maximum_points' => $data['maximum_points'] ?? 1,

@@ -13,6 +13,7 @@ class QuizQuestion extends Model
         'topic_id', 'subtopic_id', 'question', 'rationale', 'image_path', 'image_filename', 'options', 'answer', 'correct_answers',
         'question_type', 'response_type', 'category', 'status', 'course_id',
         'response_config', 'maximum_points', 'scoring_method', 'image_position', 'rationale_video_url',
+        'reference_type', 'reference_text',
     ];
 
     protected function casts(): array
@@ -32,7 +33,13 @@ class QuizQuestion extends Model
 
     public function imageUrl(): ?string
     {
+        if ($this->reference_type === 'text') return null;
         return $this->image_path ? \Illuminate\Support\Facades\URL::signedRoute('assessment.question-image', ['question'=>$this->id], absolute:false) : null;
+    }
+
+    public function referenceText(): ?string
+    {
+        return $this->reference_type === 'text' ? $this->reference_text : null;
     }
 
     public function subtopic()

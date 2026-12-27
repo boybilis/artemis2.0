@@ -972,7 +972,7 @@ class CourseController extends Controller
             $grade = $question->gradeAnswer($submitted);
             $pointsEarned += $grade['earned'];
             $pointsPossible += $grade['possible'];
-            $reviewItem = ['question'=>$question->question,'imageUrl'=>$question->imageUrl(),'imagePosition'=>$question->image_position ?? 'before','learnerAnswer'=>$question->formatAnswerForReview($submitted),'correctAnswer'=>$question->correctAnswerForReview(),'rationale'=>$question->rationale ?: 'No rationale was provided.','rationaleVideoUrl'=>$question->rationale_video_url,'correct'=>(bool)$grade['correct']];
+            $reviewItem = ['question'=>$question->question,'referenceText'=>$question->referenceText(),'imageUrl'=>$question->imageUrl(),'imagePosition'=>$question->image_position ?? 'before','learnerAnswer'=>$question->formatAnswerForReview($submitted),'correctAnswer'=>$question->correctAnswerForReview(),'rationale'=>$question->rationale ?: 'No rationale was provided.','rationaleVideoUrl'=>$question->rationale_video_url,'correct'=>(bool)$grade['correct']];
             $reviewQuestions[] = $reviewItem;
             if ($grade['correct']) $score++; else $incorrectQuestions[] = $reviewItem;
         }
