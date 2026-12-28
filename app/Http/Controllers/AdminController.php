@@ -983,6 +983,17 @@ class AdminController extends Controller
         return back()->with('success', 'Course created successfully.');
     }
 
+    public function cloneCourse(Request $request, $course)
+    {
+        abort_unless(Auth::user()->hasAdminAccess(),403);
+        $source=Course::findOrFail($course);
+        $data=$request->validate(['title'=>'required|string|max:255|unique:courses,title']);
+        try { $copy=app(\App\Services\CourseCloner::class)->clone($source,$data['title'],Auth::id()); }
+        catch (\DomainException $error) { throw \Illuminate\Validation\ValidationException::withMessages(['title'=>$error->getMessage()]); }
+        AuditLog::create(['user_id'=>Auth::id(),'action'=>'Clone Course','description'=>"Cloned course {$source->id} to {$copy->id}: {$copy->title}",'ip_address'=>$request->ip()]);
+        return redirect()->route('admin.content.subjects',$copy->id)->with('success','Course cloned with its contents. The copy is unpublished until you are ready.');
+    }
+
     public function updateCourse(Request $request, $id)
     {
         $course = Course::findOrFail($id);

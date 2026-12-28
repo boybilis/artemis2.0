@@ -74,6 +74,7 @@
                         <td><span class="status {{ $course->approval_status === 'approved' ? 'success' : ($course->approval_status === 'rejected' ? 'danger' : 'warning') }}">{{ ucfirst($course->approval_status) }}</span></td>
                         <td><div class="course-table-actions">
                             <a href="{{ route('admin.content.subjects', $course->id) }}" class="btn-primary">Manage Content @include('admin.partials.pending-badge', ['count' => app(\App\Services\PendingContent::class)->matching($course->id)->count()])</a>
+                            @if(Auth::user()->hasAdminAccess())<button class="btn-ghost" type="button" title="Clone Course" aria-label="Clone Course" data-clone-url="{{ route('admin.content.courses.clone',$course->id) }}" data-course-title="{{ $course->title }}" onclick="openCloneCourseModal(this)"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>@endif
                             <button class="btn-ghost" type="button" aria-label="Edit course" title="Edit course" onclick='openEditCourseModal(@json($course->id), @json($course->title), @json($course->description), @json($course->approval_status))'><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 5 5L8 21H3v-5zM13 6l5 5"/></svg></button>
                             @unless(Auth::user()->isAssistantAdmin())
                             <form action="{{ route('admin.content.courses.destroy', $course->id) }}" method="POST" onsubmit="return confirm('Delete this course?');">
@@ -281,7 +282,22 @@
     </form>
 </div>
 
+<div id="cloneCourseModal" class="admin-modal" role="dialog" aria-modal="true" aria-labelledby="cloneCourseTitle">
+    <form id="cloneCourseForm" method="POST" class="admin-modal-content" style="max-width:600px" onsubmit="const button=this.querySelector('button[type=submit]');button.disabled=true;button.textContent='Cloning course…'">
+        @csrf
+        <div class="admin-modal-header"><div><p class="panel-label" style="margin:0 0 .25rem">Course Management</p><h3 id="cloneCourseTitle" class="admin-modal-title">Clone Course</h3></div><button type="button" class="admin-modal-close" onclick="closeModal('cloneCourseModal')" aria-label="Close clone course">&times;</button></div>
+        <div class="admin-modal-body"><p class="muted">Copy subjects, sections, lessons, assessment questions, references, and assessment settings. Uploaded lesson files and question images receive separate copies; external links are retained. Batches, enrollments, attempts, results, and certificates are not copied.</p><div class="field"><label for="clone_course_title">New course name</label><input id="clone_course_title" name="title" maxlength="255" required></div><small>The cloned course starts unpublished.</small></div>
+        <div class="admin-modal-footer"><button type="button" class="btn-ghost" onclick="closeModal('cloneCourseModal')">Cancel</button><button type="submit" class="btn-primary">Clone Course</button></div>
+    </form>
+</div>
 <script>
+    function openCloneCourseModal(button) {
+        const form=document.getElementById('cloneCourseForm');
+        form.action=button.dataset.cloneUrl;
+        document.getElementById('clone_course_title').value=button.dataset.courseTitle+' (Copy)';
+        openModal('cloneCourseModal');
+        document.getElementById('clone_course_title').focus();
+    }
     function openModal(id) { document.getElementById(id).classList.add('open'); }
     function closeModal(id) { document.getElementById(id).classList.remove('open'); }
     

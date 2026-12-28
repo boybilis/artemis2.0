@@ -297,6 +297,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         // Courses CRUD
         Route::post('/content/courses', [AdminController::class, 'storeCourse'])->middleware(RoleMiddleware::class.':admin,instructor,encoder')->name('content.courses.store');
+        Route::post('/content/courses/{course}/clone', [AdminController::class, 'cloneCourse'])->middleware(RoleMiddleware::class.':admin')->name('content.courses.clone');
         Route::post('/content/courses/{course}', [AdminController::class, 'updateCourse'])->middleware(RoleMiddleware::class.':admin,instructor,encoder')->name('content.courses.update');
         Route::delete('/content/courses/{course}', [AdminController::class, 'destroyCourse'])->middleware(RoleMiddleware::class.':admin,instructor,encoder')->name('content.courses.destroy');
 
