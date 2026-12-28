@@ -7,6 +7,13 @@
 @section('content')
 @php($isAdmin = Auth::user()->hasAdminAccess())
 <style>
+    .course-library-search{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin:1rem 0}
+    .course-library-search .form-control,.course-library-search .form-select{box-sizing:border-box;min-height:44px;padding:.65rem .85rem;border:1px solid #9aafbf;border-radius:8px;background:var(--surface-solid);color:var(--text);font-family:inherit;font-size:.875rem;line-height:1.5;transition:border-color .15s,box-shadow .15s}
+    .course-library-search .form-control{flex:1 1 240px;min-width:0}
+    .course-library-search .form-select{appearance:none;min-width:150px;padding-right:2.4rem;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%2319344f' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m3 6 5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right .75rem center;background-size:16px}
+    .course-library-search .form-control:focus,.course-library-search .form-select:focus{outline:0;border-color:#07849a;box-shadow:0 0 0 .2rem rgba(7,132,154,.2)}
+    .course-library-search .btn-primary{min-height:44px;padding:.65rem 1.2rem;font-size:.875rem}
+    @media(max-width:600px){.course-library-search .form-control{flex-basis:100%;width:100%}.course-library-search .form-select{flex:1 1 130px;min-width:0}}
     #cloneCourseModal .admin-modal-title{font-family:'Outfit',sans-serif;font-size:1.25rem;font-weight:600;line-height:1.4}
     #cloneCourseModal .admin-modal-body{font-family:'Plus Jakarta Sans',sans-serif;font-size:.875rem;line-height:1.6}
     #cloneCourseModal .admin-modal-body>.muted{margin:0 0 1.25rem;color:var(--text-muted);font-size:.875rem;line-height:1.65}
@@ -70,10 +77,10 @@
             @endforelse
         </div>
         @else
-        <form method="GET" data-course-table-search style="display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin:1rem 0">
-            <input type="search" name="course_search" value="{{ request('course_search') }}" placeholder="Search courses..." aria-label="Search courses" maxlength="255" style="flex:1 1 220px;min-width:0">
-            <select name="course_sort" aria-label="Sort courses"><option value="newest">Newest first</option><option value="title" @selected(request('course_sort')==='title')>Course name</option><option value="status" @selected(request('course_sort')==='status')>Status</option></select>
-            <select name="course_size" aria-label="Courses per page">@foreach([10,25,50] as $size)<option value="{{ $size }}" @selected((int)request('course_size',10)===$size)>{{ $size }} per page</option>@endforeach</select>
+        <form method="GET" class="course-library-search" data-course-table-search>
+            <input class="form-control" type="search" name="course_search" value="{{ request('course_search') }}" placeholder="Search courses..." aria-label="Search courses" maxlength="255">
+            <select class="form-select" name="course_sort" aria-label="Sort courses"><option value="newest">Newest first</option><option value="title" @selected(request('course_sort')==='title')>Course name</option><option value="status" @selected(request('course_sort')==='status')>Status</option></select>
+            <select class="form-select" name="course_size" aria-label="Courses per page">@foreach([10,25,50] as $size)<option value="{{ $size }}" @selected((int)request('course_size',10)===$size)>{{ $size }} per page</option>@endforeach</select>
             <button type="submit" class="btn-primary">Search</button>
         </form>
         <div class="table-wrap" id="coursesList">
