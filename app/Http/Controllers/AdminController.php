@@ -1217,6 +1217,16 @@ class AdminController extends Controller
         return back()->with('success', $message);
     }
 
+    public function updateSubjectVisibility(Request $request,$course_id,$subject_id)
+    {
+        abort_unless(Auth::user()->hasAdminAccess(),403);
+        $data=$request->validate(['is_active'=>'required|boolean']);
+        $subject=Subject::where('course_id',$course_id)->findOrFail($subject_id);
+        $subject->update(['is_active'=>(bool)$data['is_active']]);
+        AuditLog::create(['user_id'=>Auth::id(),'action'=>'Subject Visibility Updated','description'=>"Subject {$subject->id} ({$subject->title}) set to ".($subject->is_active?'Active':'Inactive').'. Approval unchanged.','ip_address'=>$request->ip()]);
+        return response()->json(['success'=>true,'is_active'=>$subject->is_active,'message'=>$subject->is_active?'Subject activated. Learners can see it if approved.':'Subject deactivated and hidden from learners.']);
+    }
+
     public function approveSubject(Request $request, $course_id, $subject_id)
     {
         if (!Auth::user()->hasAdminAccess()) abort(403);

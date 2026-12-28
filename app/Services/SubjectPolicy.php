@@ -33,7 +33,7 @@ class SubjectPolicy
     public function authorizeTopic(int $userId, Topic $topic): void
     {
         if (!$topic->subject_id) return;
-        abort_unless($topic->subject?->status === 'approved', 404);
+        abort_unless($topic->subject?->status === 'approved' && $topic->subject?->is_active, 404);
         abort_unless($topic->isPolicyPrerequisite() || $this->accepted($userId, $topic->subject_id),
             403, 'Read and accept this subject’s End User Agreement first.');
     }

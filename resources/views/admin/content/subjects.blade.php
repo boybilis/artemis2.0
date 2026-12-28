@@ -36,7 +36,7 @@ body .subjects-catalog-table thead th,body.light-mode .subjects-catalog-table th
     <p class="panel-subtitle">Manage the reusable subjects contained in this master course. Delivery schedules and modality are configured per batch.</p>
     <div class="table-wrap">
         <table class="data-table subjects-catalog-table">
-            <thead><tr><th>Code</th><th>Subject</th><th>Status</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Code</th><th>Subject</th><th>Approval</th><th>Visibility</th><th>Actions</th></tr></thead>
             <tbody @if($isAdmin) id="subjects-sortable" data-reorder-url="{{ route('admin.content.subjects.reorder', $course->id) }}" data-csrf="{{ csrf_token() }}" @endif>
             @forelse($subjects as $subject)
                 <tr data-subject-id="{{ $subject->id }}">
@@ -51,6 +51,17 @@ body .subjects-catalog-table thead th,body.light-mode .subjects-catalog-table th
                         </form>
                         @else
                         <span class="status {{ $subject->status === 'approved' ? 'success' : 'warning' }}">{{ ucfirst($subject->status) }}</span>
+                        @endif
+                    </td>
+                    <td style="white-space:nowrap">
+                        @if($isAdmin)
+                        <form data-subject-visibility method="POST" action="{{ route('admin.content.subjects.visibility',['course'=>$course->id,'subject'=>$subject->id]) }}" style="display:inline-block;margin:0 .5rem .5rem 0">
+                            @csrf
+                            <input type="hidden" name="is_active" value="{{ $subject->is_active ? '0' : '1' }}">
+                            <button type="submit" class="btn-ghost" role="switch" aria-checked="{{ $subject->is_active ? 'true' : 'false' }}" aria-label="{{ $subject->title }} visibility" title="Approval is separate from learner visibility" style="padding:.4rem .65rem;font-size:.78rem"><span data-visibility-icon aria-hidden="true">{{ $subject->is_active ? '●' : '○' }}</span> <span data-visibility-label>{{ $subject->is_active ? 'Active' : 'Inactive' }}</span></button>
+                        </form>
+                        @else
+                        <span class="status">{{ $subject->is_active ? 'Active' : 'Inactive' }}</span>
                         @endif
                     </td>
                     <td style="white-space:nowrap">
@@ -71,7 +82,7 @@ body .subjects-catalog-table thead th,body.light-mode .subjects-catalog-table th
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:2rem">No subjects have been added yet.</td></tr>
+                <tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:2rem">No subjects have been added yet.</td></tr>
             @endforelse
             </tbody>
         </table>
@@ -153,7 +164,8 @@ document.querySelectorAll('.edit-subject-btn').forEach(button => button.addEvent
 }));
 subjectModal.addEventListener('click', event => { if (event.target === subjectModal) closeSubjectModal(); });
 </script>
-<script src="{{ asset('subject-status.js') }}?v=1"></script>
+<script src="{{ asset('subject-status.js') }}?v=2"></script>
+<script src="{{ asset('subject-visibility.js') }}?v=1"></script>
 @if($isAdmin)
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
 <script src="{{ asset('subject-order.js') }}?v=1"></script>

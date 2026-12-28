@@ -22,8 +22,8 @@
                 button.textContent = approved ? 'Approved' : 'Pending';
                 button.classList.toggle('success', approved);
                 button.classList.toggle('warning', !approved);
-                button.title = approved ? 'Set to Pending — hide from learners' : 'Approve — show to eligible learners';
-                button.setAttribute('aria-label', `${form.dataset.subjectTitle}: ${approved ? 'set to pending and hide from learners' : 'approve and show to eligible learners'}`);
+                button.title = 'Change content approval; visibility is controlled separately';
+                button.setAttribute('aria-label', `${form.dataset.subjectTitle}: change content approval`);
                 status.value = approved ? 'pending' : 'approved';
                 showAdminToast(data.message, 'success');
             } catch (error) {

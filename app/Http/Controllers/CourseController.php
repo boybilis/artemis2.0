@@ -30,11 +30,12 @@ class CourseController extends Controller
         $availableCourses = Course::available()->with(['batches' => fn ($query) => $query->available()->with('zoomSessions')->orderBy('starts_at')->orderBy('name')])->get();
         $courseIds = $availableCourses->pluck('id');
         $unacceptedPolicyTopicIds = app(\App\Services\SubjectPolicy::class)->unacceptedTopicIds($user->id);
-        $approvedTopicTotals = Topic::whereIn('course_id', $courseIds)->where('status', 'approved')
+        $approvedTopicTotals = Topic::whereIn('course_id', $courseIds)->learnerVisibleSubject()->where('status', 'approved')
             ->selectRaw('course_id, COUNT(*) as total')->groupBy('course_id')->pluck('total', 'course_id');
-        $approvedSubjectTotals = Subject::whereIn('course_id', $courseIds)->where('status', 'approved')
+        $approvedSubjectTotals = Subject::whereIn('course_id', $courseIds)->learnerVisible()
             ->selectRaw('course_id, COUNT(*) as total')->groupBy('course_id')->pluck('total', 'course_id');
         $completedTopicTotals = UserProgress::where('user_id', $user->id)->whereIn('course_id', $courseIds)
+            ->whereHas('topic',fn($topic)=>$topic->learnerVisibleSubject())
             ->whereNotIn('topic_id', $unacceptedPolicyTopicIds)
             ->selectRaw('course_id, COUNT(DISTINCT topic_id) as total')->groupBy('course_id')->pluck('total', 'course_id');
         $userCertificates = Certificate::with('course:id,title')
@@ -88,7 +89,7 @@ class CourseController extends Controller
             $base = collect($course->toArray())->except('batches')->all();
             return $course->batches->unique('id')->map(function ($batch) use ($base, $course, $enrollment, $courseRanking, $user, $certificatesByCourse, $international, $approvedTopicTotals, $approvedSubjectTotals, $completedTopicTotals, $unacceptedPolicyTopicIds) {
                 $isEnrolled = ($enrollment?->isActive() ?? false) && (int) $enrollment->batch_id === (int) $batch->id;
-                $visibleSubjectQuery = Subject::where('course_id', $course->id)->where('status', 'approved')
+                $visibleSubjectQuery = Subject::where('course_id', $course->id)->learnerVisible()
                     ->tap(fn ($query) => $batch->filterSubjects($query));
                 $visibleSubjectIds = (clone $visibleSubjectQuery)->pluck('id');
                 $visibleTopicIds = Topic::where('course_id', $course->id)->where('status', 'approved')
@@ -157,7 +158,7 @@ class CourseController extends Controller
             ->when($request->filled('batch_id'), fn ($query)=>$query->whereKey($request->integer('batch_id')))
             ->whereHas('enrollments', fn ($query)=>$query->where('user_id',$request->user()->id)->where('status','active')->where(fn ($query)=>$query->whereNull('expires_at')->orWhere('expires_at','>',now())))
             ->firstOrFail();
-        $subjectIds = Subject::where('course_id',$courseId)->where('status','approved')->tap(fn ($query)=>$batch->filterSubjects($query))->pluck('id');
+        $subjectIds = Subject::where('course_id',$courseId)->learnerVisible()->tap(fn ($query)=>$batch->filterSubjects($query))->pluck('id');
         $baseTopics = Topic::where('course_id',$courseId)->where('status','approved')->whereIn('subject_id',$subjectIds)->orderBy('sort_order')->get()
             ->map(fn ($topic)=>['id'=>$topic->id,'subjectId'=>$topic->subject_id,'title'=>$topic->title,'subtopics'=>[]]);
         $workspace = app(\App\Services\BatchZoomWorkspace::class)->apply($baseTopics,$batch,(int)$courseId,$subjectIds)
@@ -186,7 +187,7 @@ class CourseController extends Controller
             ->where(function ($query) use ($activeBatch) {
                 if ($activeBatch->includesUnassignedTopics()) $query->whereNull('subject_id');
                 $query->orWhereHas('subject', function ($subject) use ($activeBatch) {
-                    $subject->where('status', 'approved');
+                    $subject->learnerVisible();
                     $activeBatch->filterSubjects($subject);
                 });
             })
@@ -309,7 +310,7 @@ class CourseController extends Controller
         });
         $completedTopicIds = UserProgress::where('user_id', $user->id)->where('course_id', $courseId)
             ->whereNotIn('topic_id', app(\App\Services\SubjectPolicy::class)->unacceptedTopicIds($user->id, (int) $courseId))->pluck('topic_id');
-        $subjects = Subject::where('course_id', $courseId)->where('status', 'approved')
+        $subjects = Subject::where('course_id', $courseId)->learnerVisible()
             ->tap(fn ($query) => $activeBatch->filterSubjects($query))
             ->orderBy('sort_order')->orderBy('title')->get()->map(function ($subject) use ($topics, $completedTopicIds, $acceptedPolicyIds, $policySubjectIds) {
             $subjectTopicIds = $topics->where('subject_id', $subject->id)->pluck('id');
@@ -419,7 +420,7 @@ class CourseController extends Controller
         $requiredTests = Subtopic::with(['topic.subject'])
             ->learnerVisible()->where('status', 'approved')
             ->whereIn('content_type', ['pre_test', 'post_test', 'practice_test'])
-            ->whereHas('topic', fn ($query) => $query->where('course_id', $courseId)->where('status', 'approved'))
+            ->whereHas('topic', fn ($query) => $query->where('course_id', $courseId)->learnerVisibleSubject()->where('status', 'approved'))
             ->whereHas('questions', fn ($query) => $query->where('status', 'approved'))
             ->orderBy('topic_id')->orderBy('sort_order')->orderBy('id')->get()
             ->map(function (Subtopic $subtopic) use ($attemptGroups) {
@@ -476,7 +477,7 @@ class CourseController extends Controller
     public function acceptSubjectPolicy(Request $request, $courseId, $subjectId)
     {
         $request->validate(['agreed' => ['required', 'accepted']]);
-        $subject = Subject::where('course_id', $courseId)->where('status', 'approved')->findOrFail($subjectId);
+        $subject = Subject::where('course_id', $courseId)->learnerVisible()->findOrFail($subjectId);
         $user = Auth::user();
         $batch = CourseBatch::forCourse($courseId)
             ->when($request->filled('batch_id'), fn ($q) => $q->whereKey($request->integer('batch_id')))
@@ -755,7 +756,7 @@ class CourseController extends Controller
     public function getPublicTopics($courseId)
     {
         $topics = Topic::where('course_id', $courseId)->where('status', 'approved')
-            ->where(fn ($query) => $query->whereNull('subject_id')->orWhereHas('subject', fn ($subject) => $subject->where('status', 'approved')))
+            ->learnerVisibleSubject()
             ->orderBy('sort_order')->get(['id', 'title', 'description', 'sort_order']);
         
         return response()->json([

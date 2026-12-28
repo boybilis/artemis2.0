@@ -14,6 +14,11 @@ class Topic extends Model
         return (bool) preg_match('/policy|end[\s_-]*user[\s_-]*agreement/i', (string) $this->title);
     }
 
+    public function scopeLearnerVisibleSubject($query)
+    {
+        return $query->where(fn($q)=>$q->whereNull('subject_id')->orWhereHas('subject',fn($subject)=>$subject->learnerVisible()));
+    }
+
     protected $fillable = [
         'title',
         'sort_order',

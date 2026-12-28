@@ -42,7 +42,7 @@ class ExamController extends Controller
 
     private function subtopicAssessment(Course $course, int $subtopicId): Subtopic
     {
-        return Subtopic::whereHas('topic', fn ($query) => $query->where('course_id', $course->id))
+        return Subtopic::whereHas('topic', fn ($query) => $query->where('course_id', $course->id)->learnerVisibleSubject())
             ->learnerVisible()->where('content_type', '!=', 'subtopic')->findOrFail($subtopicId);
     }
 
@@ -72,7 +72,7 @@ class ExamController extends Controller
     {
         $topics = Topic::where('course_id', $courseId)
             ->where('status', 'approved')
-            ->whereHas('subject', fn ($query) => $query->where('status', 'approved'))
+            ->whereHas('subject', fn ($query) => $query->learnerVisible())
             ->with(['subtopics' => fn ($query) => $query->learnerVisible()->where('status', 'approved')->orderBy('sort_order')])
             ->orderBy('sort_order')
             ->get();
