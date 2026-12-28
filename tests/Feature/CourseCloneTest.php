@@ -66,4 +66,22 @@ class CourseCloneTest extends TestCase
         $this->assertDatabaseMissing('courses',['title'=>'Failed Copy']);
         $this->assertSame(['docs/one.pdf'],Storage::disk('public')->allFiles());
     }
+
+    public function test_course_library_ajax_pagination_search_sort_and_clone_response(): void
+    {
+        $this->actingAs(User::factory()->create(['role'=>'admin','is_admin'=>true]));
+        foreach(range(0,11) as $index) Course::create(['title'=>'Course '.str_pad($index,2,'0',STR_PAD_LEFT),'approval_status'=>'approved']);
+        $total=Course::count();
+        $url=route('admin.content.index');
+        $this->get($url)->assertOk()->assertViewHas('courses',fn($courses)=>$courses->total()===$total && $courses->count()===10)->assertSee('data-ajax-table="course-library-table"',false);
+        $this->get($url.'?courses_page=2',['X-Requested-With'=>'XMLHttpRequest'])->assertOk()->assertViewHas('courses',fn($courses)=>$courses->count()===$total-10);
+        $this->get($url.'?course_search=Course%2007',['X-Requested-With'=>'XMLHttpRequest'])->assertOk()->assertViewHas('courses',fn($courses)=>$courses->total()===1 && $courses->first()->title==='Course 07');
+        $this->get($url.'?course_search=Course&course_sort=title&course_size=25')->assertOk()->assertViewHas('courses',fn($courses)=>$courses->count()===12 && $courses->first()->title==='Course 00');
+        $source=Course::where('title','Course 00')->firstOrFail();
+        $cloneUrl=route('admin.content.courses.clone',$source->id);
+        $this->postJson($cloneUrl,['title'=>'New AJAX Copy'])->assertCreated()->assertJsonPath('success',true)->assertJsonPath('course.title','New AJAX Copy');
+        $this->get($url,['X-Requested-With'=>'XMLHttpRequest'])->assertOk()->assertViewHas('courses',fn($courses)=>$courses->first()->title==='New AJAX Copy');
+        $this->postJson($cloneUrl,['title'=>''])->assertUnprocessable()->assertJsonValidationErrors('title');
+        $this->assertDatabaseCount('courses',$total+1);
+    }
 }

@@ -463,10 +463,19 @@ class AdminController extends Controller
         return view('admin.content.index', compact('courses', 'topics'));
     }
 
-    public function contentCourses()
+    public function contentCourses(Request $request)
     {
-        $courses = Course::orderBy('created_at', 'desc')->get();
-        return view('admin.content.courses', ['courses' => $courses, 'classManagement' => false]);
+        $query=Course::query();
+        if ($request->filled('course_search')) {
+            $term=mb_substr((string)$request->input('course_search'),0,255);
+            $query->where(fn ($q)=>$q->where('title','like','%'.$term.'%')->orWhere('description','like','%'.$term.'%'));
+        }
+        $sort=$request->input('course_sort','newest');
+        if ($sort==='title') $query->orderBy('title');
+        elseif ($sort==='status') $query->orderBy('approval_status');
+        $size=in_array((int)$request->input('course_size',10),[10,25,50],true)?(int)$request->input('course_size',10):10;
+        $courses = $query->orderByDesc('id')->paginate($size,['*'],'courses_page')->withQueryString();
+        return view('admin.content.courses', ['courses' => $courses, 'masterCourses'=>Course::orderBy('title')->get(['id','title']), 'classManagement' => false]);
     }
 
     public function classManagement()
@@ -991,6 +1000,7 @@ class AdminController extends Controller
         try { $copy=app(\App\Services\CourseCloner::class)->clone($source,$data['title'],Auth::id()); }
         catch (\DomainException $error) { throw \Illuminate\Validation\ValidationException::withMessages(['title'=>$error->getMessage()]); }
         AuditLog::create(['user_id'=>Auth::id(),'action'=>'Clone Course','description'=>"Cloned course {$source->id} to {$copy->id}: {$copy->title}",'ip_address'=>$request->ip()]);
+        if ($request->expectsJson()) return response()->json(['success'=>true,'message'=>'Course cloned successfully. The copy is unpublished.','course'=>['id'=>$copy->id,'title'=>$copy->title]],201);
         return redirect()->route('admin.content.subjects',$copy->id)->with('success','Course cloned with its contents. The copy is unpublished until you are ready.');
     }
 

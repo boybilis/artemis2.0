@@ -7,6 +7,12 @@
 @section('content')
 @php($isAdmin = Auth::user()->hasAdminAccess())
 <style>
+    #cloneCourseModal .admin-modal-title{font-family:'Outfit',sans-serif;font-size:1.25rem;font-weight:600;line-height:1.4}
+    #cloneCourseModal .admin-modal-body{font-family:'Plus Jakarta Sans',sans-serif;font-size:.875rem;line-height:1.6}
+    #cloneCourseModal .admin-modal-body>.muted{margin:0 0 1.25rem;color:var(--text-muted);font-size:.875rem;line-height:1.65}
+    #cloneCourseModal .admin-modal-body>small{display:block;margin-top:.75rem;color:var(--text-muted);font-size:.78rem}
+    #cloneCourseModal input{font-family:inherit;font-size:.875rem}
+    #cloneCourseModal .admin-modal-header{align-items:flex-start}
     .course-library-toolbar { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem; }
     .course-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
     .course-info { flex: 1 1 auto; min-width: 0; padding-right: 1rem; }
@@ -32,7 +38,7 @@
 <!-- Removed old tabs -->
 
 <div class="split-grid">
-    <section class="panel">
+    <section class="panel" @if(!($classManagement ?? false)) data-ajax-table="course-library-table" @endif>
         <div class="toolbar course-library-toolbar">
             <div>
                 <p class="panel-label">{{ ($classManagement ?? false) ? 'Classes and batches' : 'Master courses' }}</p>
@@ -64,6 +70,12 @@
             @endforelse
         </div>
         @else
+        <form method="GET" data-course-table-search style="display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin:1rem 0">
+            <input type="search" name="course_search" value="{{ request('course_search') }}" placeholder="Search courses..." aria-label="Search courses" maxlength="255" style="flex:1 1 220px;min-width:0">
+            <select name="course_sort" aria-label="Sort courses"><option value="newest">Newest first</option><option value="title" @selected(request('course_sort')==='title')>Course name</option><option value="status" @selected(request('course_sort')==='status')>Status</option></select>
+            <select name="course_size" aria-label="Courses per page">@foreach([10,25,50] as $size)<option value="{{ $size }}" @selected((int)request('course_size',10)===$size)>{{ $size }} per page</option>@endforeach</select>
+            <button type="submit" class="btn-primary">Search</button>
+        </form>
         <div class="table-wrap" id="coursesList">
             <table class="data-table courses-catalog-table" aria-label="Course Content Library">
                 <thead><tr><th scope="col">Course</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
@@ -90,6 +102,7 @@
                 </tbody>
             </table>
         </div>
+        <div style="margin-top:1rem">{{ $courses->links() }}</div>
         @endif
     </section>
 </div>
@@ -126,7 +139,7 @@
                 <input type="hidden" id="batch_id">
                 <input type="hidden" id="batch_mock_attempts"><input type="hidden" id="batch_mock_passing" value="80"><input type="hidden" id="batch_mock_time_limit">
                 <div class="form-grid" style="margin:0">
-                    <div class="field"><label>Assigned master course</label><select id="batch_assigned_course" required>@foreach($courses as $masterCourse)<option value="{{ $masterCourse->id }}">{{ $masterCourse->title }}</option>@endforeach</select></div>
+                    <div class="field"><label>Assigned master course</label><select id="batch_assigned_course" required>@foreach(($masterCourses ?? $courses) as $masterCourse)<option value="{{ $masterCourse->id }}">{{ $masterCourse->title }}</option>@endforeach</select></div>
                     <div class="field"><label>Batch name</label><input id="batch_name" required placeholder="DOH–HAAD Batch 1"></div>
                     <div class="field"><label>Batch code</label><input id="batch_code" required placeholder="HAAD-B1"></div>
                     <div class="field"><label>Starts</label><input id="batch_starts_at" type="datetime-local"></div>
@@ -283,15 +296,47 @@
 </div>
 
 <div id="cloneCourseModal" class="admin-modal" role="dialog" aria-modal="true" aria-labelledby="cloneCourseTitle">
-    <form id="cloneCourseForm" method="POST" class="admin-modal-content" style="max-width:600px" onsubmit="const button=this.querySelector('button[type=submit]');button.disabled=true;button.textContent='Cloning course…'">
+    <form id="cloneCourseForm" method="POST" class="admin-modal-content" style="max-width:600px">
         @csrf
         <div class="admin-modal-header"><div><p class="panel-label" style="margin:0 0 .25rem">Course Management</p><h3 id="cloneCourseTitle" class="admin-modal-title">Clone Course</h3></div><button type="button" class="admin-modal-close" onclick="closeModal('cloneCourseModal')" aria-label="Close clone course">&times;</button></div>
-        <div class="admin-modal-body"><p class="muted">Copy subjects, sections, lessons, assessment questions, references, and assessment settings. Uploaded lesson files and question images receive separate copies; external links are retained. Batches, enrollments, attempts, results, and certificates are not copied.</p><div class="field"><label for="clone_course_title">New course name</label><input id="clone_course_title" name="title" maxlength="255" required></div><small>The cloned course starts unpublished.</small></div>
+        <div class="admin-modal-body"><div id="cloneCourseErrors" role="alert" hidden style="color:var(--wrong);margin-bottom:1rem;white-space:pre-wrap"></div><p class="muted">Copy subjects, sections, lessons, assessment questions, references, and assessment settings. Uploaded lesson files and question images receive separate copies; external links are retained. Batches, enrollments, attempts, results, and certificates are not copied.</p><div class="field"><label for="clone_course_title">New course name</label><input id="clone_course_title" name="title" maxlength="255" required></div><small>The cloned course starts unpublished.</small></div>
         <div class="admin-modal-footer"><button type="button" class="btn-ghost" onclick="closeModal('cloneCourseModal')">Cancel</button><button type="submit" class="btn-primary">Clone Course</button></div>
     </form>
 </div>
 <script>
+    document.addEventListener('submit',event=>{
+        if (!event.target.matches('[data-course-table-search]')) return;
+        event.preventDefault();
+        const url=new URL(window.location.href);
+        ['course_search','course_sort','course_size','courses_page'].forEach(key=>url.searchParams.delete(key));
+        for (const [key,value] of new FormData(event.target)) if (value) url.searchParams.set(key,value);
+        window.loadAdminTable('course-library-table',url.toString());
+    });
+    document.addEventListener('change',event=>{
+        if (event.target.matches('[data-course-table-search] select')) event.target.closest('form').requestSubmit();
+    });
+    document.getElementById('cloneCourseForm').addEventListener('submit',async event=>{
+        event.preventDefault();
+        const form=event.currentTarget,button=form.querySelector('button[type=submit]'),errors=document.getElementById('cloneCourseErrors');
+        if (button.disabled) return;
+        button.disabled=true;button.textContent='Cloning course…';errors.hidden=true;
+        let created=false;
+        try {
+            const response=await fetch(form.action,{method:'POST',body:new FormData(form),headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'},credentials:'same-origin'});
+            const data=await response.json();
+            if (!response.ok || !data.success) throw new Error(Object.values(data.errors||{}).flat().join('\n')||data.message||'Unable to clone the course.');
+            created=true;closeModal('cloneCourseModal');
+            const url=new URL(window.location.href);
+            ['course_search','courses_page','course_sort'].forEach(key=>url.searchParams.delete(key));
+            await window.loadAdminTable('course-library-table',url.toString());
+            showAdminToast(data.message,'success');
+        } catch(error) {
+            if (created) showAdminToast('Course was cloned. Reload the course list to see it.','info');
+            else {errors.textContent=error.message;errors.hidden=false;}
+        } finally {button.disabled=false;button.textContent='Clone Course';}
+    });
     function openCloneCourseModal(button) {
+        document.getElementById('cloneCourseErrors').hidden=true;
         const form=document.getElementById('cloneCourseForm');
         form.action=button.dataset.cloneUrl;
         document.getElementById('clone_course_title').value=button.dataset.courseTitle+' (Copy)';
