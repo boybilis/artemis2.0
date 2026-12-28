@@ -7,6 +7,11 @@
 @section('content')
 @php($isAdmin = Auth::user()->hasAdminAccess())
 <style>
+    .subjects-catalog-table .subject-visibility-pill{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-width:90px;padding:.4rem .8rem;border:0;border-radius:999px;font-family:inherit;font-size:.75rem;font-weight:600;line-height:1.4;cursor:pointer;background:#e5e7eb;color:#4b5563;box-shadow:none}
+    .subjects-catalog-table .subject-visibility-pill[aria-checked="true"]{background:#d8f3ed;color:#087f6b}
+    .subjects-catalog-table .subject-visibility-pill:hover{filter:brightness(.96)}
+    .subjects-catalog-table .subject-visibility-pill:focus-visible{outline:2px solid var(--brand-aqua-strong,#07849a);outline-offset:3px}
+    .subjects-catalog-table .subject-visibility-pill:disabled{cursor:wait;opacity:.65}
     .subject-row-actions { display:inline-flex;align-items:stretch;gap:.25rem;vertical-align:middle; }
     .subject-row-actions form { display:flex;margin:0; }
     .subject-row-actions .btn-primary { display:inline-flex;align-items:center;padding:.45rem .75rem;text-decoration:none; }
@@ -58,7 +63,7 @@ body .subjects-catalog-table thead th,body.light-mode .subjects-catalog-table th
                         <form data-subject-visibility method="POST" action="{{ route('admin.content.subjects.visibility',['course'=>$course->id,'subject'=>$subject->id]) }}" style="display:inline-block;margin:0 .5rem .5rem 0">
                             @csrf
                             <input type="hidden" name="is_active" value="{{ $subject->is_active ? '0' : '1' }}">
-                            <button type="submit" class="btn-ghost" role="switch" aria-checked="{{ $subject->is_active ? 'true' : 'false' }}" aria-label="{{ $subject->title }} visibility" title="Approval is separate from learner visibility" style="padding:.4rem .65rem;font-size:.78rem"><span data-visibility-icon aria-hidden="true">{{ $subject->is_active ? '●' : '○' }}</span> <span data-visibility-label>{{ $subject->is_active ? 'Active' : 'Inactive' }}</span></button>
+                            <button type="submit" class="subject-visibility-pill" role="switch" aria-checked="{{ $subject->is_active ? 'true' : 'false' }}" aria-label="{{ $subject->title }} visibility" title="Approval is separate from learner visibility"><span data-visibility-icon aria-hidden="true">{{ $subject->is_active ? '●' : '○' }}</span> <span data-visibility-label>{{ $subject->is_active ? 'Active' : 'Inactive' }}</span></button>
                         </form>
                         @else
                         <span class="status">{{ $subject->is_active ? 'Active' : 'Inactive' }}</span>
@@ -165,7 +170,7 @@ document.querySelectorAll('.edit-subject-btn').forEach(button => button.addEvent
 subjectModal.addEventListener('click', event => { if (event.target === subjectModal) closeSubjectModal(); });
 </script>
 <script src="{{ asset('subject-status.js') }}?v=2"></script>
-<script src="{{ asset('subject-visibility.js') }}?v=1"></script>
+<script src="{{ asset('subject-visibility.js') }}?v=2"></script>
 @if($isAdmin)
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
 <script src="{{ asset('subject-order.js') }}?v=1"></script>

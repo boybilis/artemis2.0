@@ -13,7 +13,6 @@ document.addEventListener('submit', async event => {
         button.setAttribute('aria-checked',String(active));
         button.querySelector('[data-visibility-label]').textContent=active?'Active':'Inactive';
         button.querySelector('[data-visibility-icon]').textContent=active?'●':'○';
-        button.style.color=active?'var(--brand-aqua-strong,#07849a)':'var(--text-muted)';
         form.querySelector('[name=is_active]').value=active?'0':'1';
         showAdminToast(data.message,'success');
     } catch(error) { showAdminToast(error.message,'error'); }
