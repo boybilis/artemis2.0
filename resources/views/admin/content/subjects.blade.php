@@ -109,18 +109,21 @@ body .subjects-catalog-table thead th,body.light-mode .subjects-catalog-table th
             <p class="subject-field-help" style="margin-bottom:1rem">Copy a subject from another course, including its sections, lessons, assessment questions, references, and settings. Uploaded files receive independent copies; external links are retained. Learner records are not copied. Approval and visibility settings are preserved.</p>
             <div class="subject-form-grid">
                 <div class="field full">
-                    <label for="importSourceSubject">Subject from another course</label>
-                    <select id="importSourceSubject" name="source_subject_id" required>
-                        <option value="">Select a subject</option>
-                        @foreach($importableSubjects->groupBy('course_id') as $sourceSubjects)
-                        <optgroup label="{{ $sourceSubjects->first()->course->title }}">
-                            @foreach($sourceSubjects as $sourceSubject)
-                            <option value="{{ $sourceSubject->id }}" data-title="{{ $sourceSubject->title }}" data-code="{{ $sourceSubject->subject_code }}">{{ $sourceSubject->subject_code }} — {{ $sourceSubject->title }}</option>
-                            @endforeach
-                        </optgroup>
+                    <label for="importSourceCourse">Source course</label>
+                    <select id="importSourceCourse" name="source_course_id" required>
+                        <option value="">Select a course</option>
+                        @foreach($importableCourses as $sourceCourse)
+                        <option value="{{ $sourceCourse->id }}">{{ $sourceCourse->title }}</option>
                         @endforeach
                     </select>
-                    @if($importableSubjects->isEmpty())<p class="subject-field-help">No subjects are available in other courses yet.</p>@endif
+                    @if($importableCourses->isEmpty())<p class="subject-field-help">No other courses are available yet.</p>@endif
+                </div>
+                <div class="field full">
+                    <label for="importSourceSubject">Source subject</label>
+                    <select id="importSourceSubject" name="source_subject_id" required disabled>
+                        <option value="">Select a course first</option>
+                    </select>
+                    <p id="importSubjectOptionsStatus" class="subject-field-help" role="status" aria-live="polite"></p>
                 </div>
                 <div class="field"><label for="importSubjectCode">New subject code</label><input id="importSubjectCode" name="subject_code" maxlength="50" required><p class="subject-field-help">Must be unique within this course.</p></div>
                 <div class="field"><label for="importSubjectTitle">Subject title</label><input id="importSubjectTitle" name="title" maxlength="255" required></div>
@@ -129,15 +132,54 @@ body .subjects-catalog-table thead th,body.light-mode .subjects-catalog-table th
         </div>
         <div class="admin-modal-footer">
             <button type="button" class="btn-ghost" onclick="document.getElementById('importSubjectModal').classList.remove('open')">Cancel</button>
-            <button type="submit" class="btn-primary" @disabled($importableSubjects->isEmpty())>Import Subject</button>
+            <button type="submit" class="btn-primary" disabled>Import Subject</button>
         </div>
     </form>
 </div>
 <script>
+const importCourseSelect = document.getElementById('importSourceCourse');
+const importSubjectSelect = document.getElementById('importSourceSubject');
+const importSubjectSubmit = document.querySelector('#importSubjectModal [type="submit"]');
+let importOptionsRequest;
+importCourseSelect.addEventListener('change', async function () {
+    if (importOptionsRequest) importOptionsRequest.abort();
+    const controller = new AbortController();
+    importOptionsRequest = controller;
+    const status = document.getElementById('importSubjectOptionsStatus');
+    importSubjectSelect.replaceChildren(new Option(this.value ? 'Loading subjects…' : 'Select a course first', ''));
+    importSubjectSelect.disabled = true;
+    importSubjectSubmit.disabled = true;
+    document.getElementById('importSubjectCode').value = '';
+    document.getElementById('importSubjectTitle').value = '';
+    status.textContent = '';
+    if (!this.value) return;
+    try {
+        const url = new URL(@json(route('admin.content.subjects.import-options', $course->id)));
+        url.searchParams.set('source_course_id', this.value);
+        const response = await fetch(url, {headers: {'Accept': 'application/json'}, signal: controller.signal});
+        if (!response.ok) throw new Error('Unable to load subjects. Select the course again to retry.');
+        const data = await response.json();
+        if (controller.signal.aborted) return;
+        importSubjectSelect.replaceChildren(new Option(data.subjects.length ? 'Select a subject' : 'No subjects in this course', ''));
+        data.subjects.forEach(subject => {
+            const option = new Option(`${subject.subject_code || '—'} — ${subject.title}`, subject.id);
+            option.dataset.code = subject.subject_code || '';
+            option.dataset.title = subject.title;
+            importSubjectSelect.add(option);
+        });
+        importSubjectSelect.disabled = !data.subjects.length;
+        status.textContent = data.subjects.length ? '' : 'This course has no subjects available to import.';
+    } catch (error) {
+        if (error.name === 'AbortError') return;
+        importSubjectSelect.replaceChildren(new Option('Unable to load subjects', ''));
+        status.textContent = error.message;
+    }
+});
 document.getElementById('importSourceSubject').addEventListener('change', function () {
     const option = this.selectedOptions[0];
     document.getElementById('importSubjectCode').value = option.dataset.code || '';
     document.getElementById('importSubjectTitle').value = option.dataset.title || '';
+    importSubjectSubmit.disabled = !this.value;
 });
 document.querySelector('#importSubjectModal form').addEventListener('submit', function () {
     this.querySelector('[type="submit"]').disabled = true;

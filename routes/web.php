@@ -261,6 +261,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('/subjects/{subject}/preview', [CourseController::class, 'previewSubject'])->name('content.subjects.preview');
             Route::post('/subjects/reorder', [AdminController::class, 'reorderSubjects'])->name('content.subjects.reorder');
             Route::post('/subjects/import', [AdminController::class, 'importSubject'])->middleware(\App\Http\Middleware\RoleMiddleware::class . ':admin')->name('content.subjects.import');
+            Route::get('/subjects/import-options', [AdminController::class, 'importSubjectOptions'])->middleware(RoleMiddleware::class . ':admin')->name('content.subjects.import-options');
             Route::post('/subjects', [AdminController::class, 'storeSubject'])->name('content.subjects.store');
             Route::post('/subjects/{subject}', [AdminController::class, 'updateSubject'])->name('content.subjects.update');
             Route::post('/subjects/{subject}/approve', [AdminController::class, 'approveSubject'])->name('content.subjects.approve');

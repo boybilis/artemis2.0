@@ -11,6 +11,24 @@ class SubjectImportTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_subject_options_are_loaded_only_for_the_selected_course(): void
+    {
+        $this->actingAs(User::factory()->create(['role'=>'admin', 'is_admin'=>true]));
+        $target = Course::create(['title'=>'Target']);
+        $source = Course::create(['title'=>'Source']);
+        $other = Course::create(['title'=>'Other']);
+        $subject = Subject::create(['course_id'=>$source->id, 'subject_code'=>'S1', 'title'=>'Selected subject']);
+        Subject::create(['course_id'=>$other->id, 'subject_code'=>'O1', 'title'=>'Other subject']);
+        $url = route('admin.content.subjects.import-options', $target->id);
+        $this->getJson($url.'?source_course_id='.$source->id)->assertOk()->assertJsonCount(1, 'subjects')->assertJsonPath('subjects.0.id', $subject->id);
+        $this->getJson($url.'?source_course_id='.$target->id)->assertUnprocessable();
+        $this->getJson($url.'?source_course_id=999999')->assertUnprocessable();
+        $empty = Course::create(['title'=>'Empty']);
+        $this->getJson($url.'?source_course_id='.$empty->id)->assertOk()->assertJsonCount(0, 'subjects');
+        $this->postJson(route('admin.content.subjects.import', $target->id), ['source_course_id'=>$other->id, 'source_subject_id'=>$subject->id, 'subject_code'=>'NEW', 'title'=>'Copy'])->assertUnprocessable();
+        $this->actingAs(User::factory()->create())->getJson($url.'?source_course_id='.$source->id)->assertNotFound();
+    }
+
     public function test_import_copies_only_selected_subject_and_its_content(): void
     {
         Storage::fake('public');

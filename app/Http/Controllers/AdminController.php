@@ -1094,10 +1094,21 @@ class AdminController extends Controller
             ->orderBy('title')
             ->get();
 
-        $importableSubjects = Auth::user()->hasAdminAccess()
-            ? Subject::with('course:id,title')->where('course_id', '!=', $course->id)->orderBy('title')->get()
+        $importableCourses = Auth::user()->hasAdminAccess()
+            ? Course::where('id', '!=', $course->id)->orderBy('title')->get(['id', 'title'])
             : collect();
-        return view('admin.content.subjects', compact('subjects', 'course', 'importableSubjects'));
+        return view('admin.content.subjects', compact('subjects', 'course', 'importableCourses'));
+    }
+
+    public function importSubjectOptions(Request $request, $course_id)
+    {
+        abort_unless(Auth::user()->hasAdminAccess(), 403);
+        $course = Course::findOrFail($course_id);
+        $data = $request->validate([
+            'source_course_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('courses', 'id'), \Illuminate\Validation\Rule::notIn([$course->id])],
+        ]);
+        return response()->json(['subjects' => Subject::where('course_id', $data['source_course_id'])
+            ->orderBy('sort_order')->orderBy('title')->get(['id', 'subject_code', 'title'])]);
     }
 
     public function importSubject(Request $request, $course_id)
@@ -1105,10 +1116,14 @@ class AdminController extends Controller
         abort_unless(Auth::user()->hasAdminAccess(), 403);
         $course = Course::findOrFail($course_id);
         $data = $request->validate([
+            'source_course_id' => ['sometimes', 'required', 'integer', \Illuminate\Validation\Rule::exists('courses', 'id'), \Illuminate\Validation\Rule::notIn([$course->id])],
             'source_subject_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('subjects', 'id')->where(fn ($query) => $query->where('course_id', '!=', $course->id))],
             'subject_code' => ['required', 'string', 'max:50', \Illuminate\Validation\Rule::unique('subjects')->where('course_id', $course->id)],
             'title' => ['required', 'string', 'max:255'],
         ]);
+        if (isset($data['source_course_id'])) {
+            abort_unless(Subject::whereKey($data['source_subject_id'])->where('course_id', $data['source_course_id'])->exists(), 422, 'Select a subject from the selected course.');
+        }
         try {
             $subject = app(\App\Services\SubjectImporter::class)->import(Subject::findOrFail($data['source_subject_id']), $course, $data['subject_code'], $data['title']);
         } catch (\DomainException $error) {
