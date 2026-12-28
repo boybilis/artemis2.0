@@ -1094,7 +1094,28 @@ class AdminController extends Controller
             ->orderBy('title')
             ->get();
 
-        return view('admin.content.subjects', compact('subjects', 'course'));
+        $importableSubjects = Auth::user()->hasAdminAccess()
+            ? Subject::with('course:id,title')->where('course_id', '!=', $course->id)->orderBy('title')->get()
+            : collect();
+        return view('admin.content.subjects', compact('subjects', 'course', 'importableSubjects'));
+    }
+
+    public function importSubject(Request $request, $course_id)
+    {
+        abort_unless(Auth::user()->hasAdminAccess(), 403);
+        $course = Course::findOrFail($course_id);
+        $data = $request->validate([
+            'source_subject_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('subjects', 'id')->where(fn ($query) => $query->where('course_id', '!=', $course->id))],
+            'subject_code' => ['required', 'string', 'max:50', \Illuminate\Validation\Rule::unique('subjects')->where('course_id', $course->id)],
+            'title' => ['required', 'string', 'max:255'],
+        ]);
+        try {
+            $subject = app(\App\Services\SubjectImporter::class)->import(Subject::findOrFail($data['source_subject_id']), $course, $data['subject_code'], $data['title']);
+        } catch (\DomainException $error) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['source_subject_id' => $error->getMessage()]);
+        }
+        AuditLog::create(['user_id'=>Auth::id(), 'action'=>'Import Subject', 'description'=>'Imported subject '.$data['source_subject_id'].' as '.$subject->id.' into '.$course->title, 'ip_address'=>$request->ip()]);
+        return redirect()->route('admin.content.subjects', $course->id)->with('success', 'Subject and its content imported successfully.');
     }
 
     public function reorderSubjects(Request $request, $course_id)

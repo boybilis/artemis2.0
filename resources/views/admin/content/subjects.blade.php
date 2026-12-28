@@ -36,7 +36,10 @@ body .subjects-catalog-table thead th,body.light-mode .subjects-catalog-table th
 <section class="panel">
     <div class="toolbar">
         <div><p class="panel-label">Course subjects</p><h2 class="panel-title">Subject Catalog</h2></div>
-        <button type="button" class="btn-primary" onclick="openSubjectModal()">Add Subject</button>
+        <div style="display:flex;gap:.6rem;flex-wrap:wrap">
+            @if($isAdmin)<button type="button" class="btn-ghost" onclick="document.getElementById('importSubjectModal').classList.add('open')">Import Subject</button>@endif
+            <button type="button" class="btn-primary" onclick="openSubjectModal()">Add Subject</button>
+        </div>
     </div>
     <p class="panel-subtitle">Manage the reusable subjects contained in this master course. Delivery schedules and modality are configured per batch.</p>
     <div class="table-wrap">
@@ -93,6 +96,55 @@ body .subjects-catalog-table thead th,body.light-mode .subjects-catalog-table th
         </table>
     </div>
 </section>
+
+@if($isAdmin)
+<div id="importSubjectModal" class="admin-modal">
+    <form method="POST" action="{{ route('admin.content.subjects.import', $course->id) }}" class="admin-modal-content subject-modal-content">
+        @csrf
+        <div class="admin-modal-header">
+            <div><p class="panel-label">Course management</p><h3 class="admin-modal-title">Import Subject</h3></div>
+            <button type="button" class="admin-modal-close" aria-label="Close import subject" onclick="document.getElementById('importSubjectModal').classList.remove('open')">&times;</button>
+        </div>
+        <div class="admin-modal-body">
+            <p class="subject-field-help" style="margin-bottom:1rem">Copy a subject from another course, including its sections, lessons, assessment questions, references, and settings. Uploaded files receive independent copies; external links are retained. Learner records are not copied. Approval and visibility settings are preserved.</p>
+            <div class="subject-form-grid">
+                <div class="field full">
+                    <label for="importSourceSubject">Subject from another course</label>
+                    <select id="importSourceSubject" name="source_subject_id" required>
+                        <option value="">Select a subject</option>
+                        @foreach($importableSubjects->groupBy('course_id') as $sourceSubjects)
+                        <optgroup label="{{ $sourceSubjects->first()->course->title }}">
+                            @foreach($sourceSubjects as $sourceSubject)
+                            <option value="{{ $sourceSubject->id }}" data-title="{{ $sourceSubject->title }}" data-code="{{ $sourceSubject->subject_code }}">{{ $sourceSubject->subject_code }} — {{ $sourceSubject->title }}</option>
+                            @endforeach
+                        </optgroup>
+                        @endforeach
+                    </select>
+                    @if($importableSubjects->isEmpty())<p class="subject-field-help">No subjects are available in other courses yet.</p>@endif
+                </div>
+                <div class="field"><label for="importSubjectCode">New subject code</label><input id="importSubjectCode" name="subject_code" maxlength="50" required><p class="subject-field-help">Must be unique within this course.</p></div>
+                <div class="field"><label for="importSubjectTitle">Subject title</label><input id="importSubjectTitle" name="title" maxlength="255" required></div>
+            </div>
+            <div id="importSubjectProgress" role="status" class="subject-field-help" style="margin-top:1rem"></div>
+        </div>
+        <div class="admin-modal-footer">
+            <button type="button" class="btn-ghost" onclick="document.getElementById('importSubjectModal').classList.remove('open')">Cancel</button>
+            <button type="submit" class="btn-primary" @disabled($importableSubjects->isEmpty())>Import Subject</button>
+        </div>
+    </form>
+</div>
+<script>
+document.getElementById('importSourceSubject').addEventListener('change', function () {
+    const option = this.selectedOptions[0];
+    document.getElementById('importSubjectCode').value = option.dataset.code || '';
+    document.getElementById('importSubjectTitle').value = option.dataset.title || '';
+});
+document.querySelector('#importSubjectModal form').addEventListener('submit', function () {
+    this.querySelector('[type="submit"]').disabled = true;
+    document.getElementById('importSubjectProgress').textContent = 'Importing subject and copying files. Please wait…';
+});
+</script>
+@endif
 
 <div id="subjectModal" class="admin-modal">
     <form id="subjectForm" method="POST" action="{{ route('admin.content.subjects.store', $course->id) }}" class="admin-modal-content subject-modal-content">
