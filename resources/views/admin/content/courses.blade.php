@@ -34,6 +34,9 @@
     .course-table-actions form { display:flex;margin:0; }
     .course-table-actions .btn-primary { display:inline-flex;align-items:center;padding:.45rem .75rem;text-decoration:none; }
     .course-table-actions svg { display:block; }
+    .course-table-actions .btn-ghost { display:inline-flex;align-items:center;justify-content:center;min-width:42px;min-height:42px;padding:.6rem;border:0;background:transparent;box-shadow:none;border-radius:8px; }
+    .course-table-actions .btn-ghost:hover { background:rgba(25,52,79,.07);box-shadow:none; }
+    .course-table-actions .btn-ghost:focus-visible { outline:2px solid var(--brand-aqua-strong,#07849a);outline-offset:2px; }
     .course-actions { display:flex; align-items:center; justify-content:flex-end; flex:0 0 auto; flex-wrap:nowrap; gap:.4rem; }
     .course-actions form { display:flex !important; margin:0; flex:0 0 auto; }
     .course-actions .btn-primary,
