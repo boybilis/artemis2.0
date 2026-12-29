@@ -527,11 +527,16 @@ class AdminController extends Controller
 
     private function validateClassBatch(Request $request, ?int $batchId = null): array
     {
+        $classType = $request->input('class_type', $batchId ? CourseBatch::findOrFail($batchId)->class_type : 'batch') ?: 'batch';
+        $request->merge(['class_type'=>$classType]);
+        if ($classType === 'individual') $request->merge(['starts_at'=>null, 'ends_at'=>null]);
         if (is_array($request->input('class_sessions'))) {
             $request->merge(['class_sessions'=>array_values(array_filter($request->input('class_sessions'), fn ($row) => !is_array($row) || array_filter($row, fn ($value) => filled($value))))]);
         }
         $data = $request->validate([
             'name'=>'required|string|max:255', 'code'=>'nullable|string|max:80',
+            'class_type'=>'required|in:batch,individual',
+            'access_days'=>'required_if:class_type,individual|nullable|integer|min:1|max:3650',
             'description'=>'nullable|string|max:2000', 'starts_at'=>'nullable|date', 'ends_at'=>'nullable|date|after_or_equal:starts_at',
             'schedule_day'=>'nullable|string|max:30', 'start_time'=>'nullable|date_format:H:i', 'end_time'=>'nullable|date_format:H:i|after:start_time',
             'schedule_days_present'=>'sometimes|in:1',
@@ -549,6 +554,7 @@ class AdminController extends Controller
             'course_type'=>'sometimes|required|in:complete,comprehensive,final_coaching,mentoring',
             'course_ids'=>'required|array|min:1', 'course_ids.*'=>['integer',\Illuminate\Validation\Rule::exists('courses','id')->where('approval_status','approved')],
         ]);
+        if ($classType !== 'individual') $data['access_days'] = null;
         if ($request->has('schedule_days_present') || $request->has('schedule_days')) {
             $days = array_values(array_intersect(['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'], $data['schedule_days'] ?? []));
             $data['schedule_day'] = $this->legacyBatchDaySummary($days);

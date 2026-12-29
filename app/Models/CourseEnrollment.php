@@ -10,6 +10,18 @@ class CourseEnrollment extends Model
 
     protected $casts = ['enrolled_at' => 'datetime', 'expires_at' => 'datetime'];
 
+    protected static function booted(): void
+    {
+        static::saving(function (self $enrollment) {
+            if ($enrollment->exists && !$enrollment->isDirty(['batch_id', 'enrolled_at'])) return;
+            $batch = CourseBatch::find($enrollment->batch_id);
+            if (!$batch?->isIndividual()) return;
+            if ((int) $batch->access_days < 1) throw new \DomainException('Individual classes require access days.');
+            $enrollment->enrolled_at ??= now();
+            $enrollment->expires_at = $enrollment->enrolled_at->copy()->addDays((int) $batch->access_days);
+        });
+    }
+
     public function user() { return $this->belongsTo(User::class); }
     public function batch() { return $this->belongsTo(CourseBatch::class, 'batch_id'); }
     public function voucher() { return $this->belongsTo(Voucher::class); }

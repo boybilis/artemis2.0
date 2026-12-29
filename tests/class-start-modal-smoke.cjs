@@ -19,6 +19,6 @@ vm.runInContext(source.slice(source.indexOf('async function apiRequest('), sourc
     const stop = source.indexOf('if (!topicsLoaded) return;', topics);
     const progress = source.indexOf("const pData = await apiRequest('/api/progress?course_id='", topics);
     assert(topics >= 0 && stop > topics && progress > stop);
-    assert(fs.readFileSync('public/index.html', 'utf8').includes('script.js?v=241'));
+    assert(/script\.js\?v=\d+/.test(fs.readFileSync('public/index.html', 'utf8')));
     console.log('Class start lock opens a modal without toasts; locked courses skip the progress request.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

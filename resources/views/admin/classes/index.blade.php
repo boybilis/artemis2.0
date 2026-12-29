@@ -11,6 +11,8 @@
     <p class="panel-subtitle">Create the class first, then assign one or more reusable master courses.</p>
     <form id="classBatchForm" method="POST" action="{{ route('admin.classes.batches.store') }}">@csrf<input id="class_batch_method" type="hidden" name="_method" value="POST">
         <div class="form-grid">
+            <div class="field full"><label for="class_batch_class_type">Class type</label><select id="class_batch_class_type" name="class_type" required><option value="batch">Batch class</option><option value="individual">Individual class</option></select><small class="muted">Batch classes follow shared dates. Individual access starts when each learner enrolls.</small></div>
+            <div class="field full hidden" id="class-individual-access"><label for="class_batch_access_days">Days of access</label><input id="class_batch_access_days" name="access_days" type="number" min="1" max="3650" disabled><small class="muted">Each learner receives this many days from enrollment. Changes apply to new enrollments; existing access dates are retained.</small></div>
             <div class="field"><label>Batch name</label><input id="class_batch_name" name="name" required placeholder="OCTOBER 2026 (MWF) FULL"></div>
             <div class="field"><label>Batch code</label><input id="class_batch_code" name="code" readonly placeholder="Generated from the batch name"><small class="muted">Automatically generated and checked for uniqueness when saved.</small></div>
             <div class="field"><label for="class_batch_starts_at">Start date</label><input id="class_batch_starts_at" name="starts_at" type="date"></div>
@@ -61,6 +63,7 @@
     <div class="class-batch-grid">
     @forelse($batches as $batch)
         @php($editor = ['id'=>$batch->id,'name'=>$batch->name,'code'=>$batch->code,'description'=>$batch->description,'course_type'=>$batch->course_type,'starts_at'=>$batch->starts_at?->format('Y-m-d'),'ends_at'=>$batch->ends_at?->format('Y-m-d'),'class_sessions'=>$batch->weeklySessions(),'legacy_schedule'=>$batch->class_sessions === null,'schedule_day'=>$batch->schedule_day,'start_time'=>substr((string)$batch->start_time,0,5),'end_time'=>substr((string)$batch->end_time,0,5),'modality'=>$batch->modality,'price'=>$batch->price,'international_currency'=>$batch->internationalPrice()['currency'] ?? '','capacity'=>$batch->capacity,'status'=>$batch->status,'course_ids'=>$batch->courses->pluck('id')->values()])
+        @php($editor = $editor + ['class_type'=>$batch->class_type ?? 'batch', 'access_days'=>$batch->access_days])
         <article class="class-batch-card">
             <div class="class-batch-card-head"><small>{{ $batch->code }}</small><button type="button" class="btn-ghost class-batch-details-button" aria-haspopup="dialog" aria-controls="batch-details-{{ $batch->id }}" onclick="document.getElementById(this.getAttribute('aria-controls')).showModal()">View Details</button><h3>{{ $batch->name }}</h3></div>
             <dialog id="batch-details-{{ $batch->id }}" class="class-batch-details" aria-labelledby="batch-details-title-{{ $batch->id }}">
@@ -74,7 +77,7 @@
             <div class="class-batch-details-body">
             <p>{{ $batch->description ?: 'No batch description provided.' }}</p>
             @if($batch->includes_intensive_final_coaching)<div class="class-batch-phase"><i data-lucide="badge-check"></i><span>With Intensive Final Coaching Phase</span></div>@endif
-            <div class="class-batch-meta"><span><i data-lucide="calendar-days"></i>{{ $batch->starts_at?->format('M d, Y') ?? 'Open schedule' }} – {{ $batch->ends_at?->format('M d, Y') ?? 'No end date' }}</span><span><i data-lucide="clock-3"></i>{{ $batch->schedule_day ?: 'Flexible schedule' }} · {{ $batch->modality ?: 'Online' }}</span><span><i data-lucide="users"></i>{{ $batch->active_enrollments_count }} enrolled</span></div>
+            <div class="class-batch-meta"><span><i data-lucide="calendar-days"></i>@if($batch->isIndividual())Individual class · {{ $batch->access_days }} days from enrollment @else Batch class · {{ $batch->starts_at?->format('M d, Y') ?? 'Open schedule' }} – {{ $batch->ends_at?->format('M d, Y') ?? 'No end date' }} @endif</span><span><i data-lucide="clock-3"></i>{{ $batch->schedule_day ?: 'Flexible schedule' }} · {{ $batch->modality ?: 'Online' }}</span><span><i data-lucide="users"></i>{{ $batch->active_enrollments_count }} enrolled</span></div>
             <div class="class-batch-courses"><strong>Included courses</strong>@foreach($batch->courses as $course)<span class="class-course-capsule">{{ $course->title }}@if($batch->includes_intensive_final_coaching && $course->subjects->contains('is_intensive_final_coaching', true))<em class="class-course-phase"><i data-lucide="badge-check"></i>Intensive Final Coaching Phase</em>@endif</span>@endforeach</div>
             <dl class="class-batch-detail-grid">
                 @php($formatTime = fn ($time) => $time ? \Carbon\Carbon::createFromFormat('!H:i', $time)->format('g:i A') : 'Not set')
@@ -292,6 +295,27 @@ function openClassBatchForm(){resetClassBatchForm();document.getElementById('cla
 function closeClassBatchForm(){resetClassBatchForm();document.getElementById('classBatchFormPanel').classList.add('hidden');document.getElementById('showClassBatchForm').classList.remove('hidden');}
 function editClassBatch(item){const form=document.getElementById('classBatchForm');document.getElementById('classBatchFormPanel').classList.remove('hidden');document.getElementById('showClassBatchForm').classList.add('hidden');form.action=`/admin/classes/batches/${item.id}`;document.getElementById('class_batch_method').value='PUT';document.getElementById('class-batch-form-title').textContent='Edit Batch';['name','code','description','starts_at','ends_at','modality','price','international_currency','capacity','status'].forEach(key=>document.getElementById(`class_batch_${key}`).value=item[key]??'');refreshBatchQuote();renderBatchSessions(item.class_sessions); legacyBatchSessions = item.legacy_schedule ? JSON.stringify(readBatchSessions()) : null;document.getElementById('class_batch_course_type').value=item.course_type||'comprehensive';document.querySelectorAll('input[name="course_ids[]"]').forEach(input=>input.checked=item.course_ids.includes(Number(input.value)));document.getElementById('classBatchFormPanel').scrollIntoView({behavior:'smooth',block:'start'});}
 function resetClassBatchForm(){const form=document.getElementById('classBatchForm');form.reset();refreshBatchQuote();legacyBatchSessions=null;renderBatchSessions();form.action='{{ route('admin.classes.batches.store') }}';document.getElementById('class_batch_method').value='POST';document.getElementById('class-batch-form-title').textContent='Create Batch';}
+function syncClassAccessFields() {
+    const individual = document.getElementById('class_batch_class_type').value === 'individual';
+    const days = document.getElementById('class_batch_access_days');
+    document.getElementById('class-individual-access').classList.toggle('hidden', !individual);
+    days.disabled = !individual;
+    days.required = individual;
+    for (const field of ['starts_at', 'ends_at']) {
+        const input = document.getElementById('class_batch_' + field);
+        input.disabled = individual;
+        input.closest('.field').classList.toggle('hidden', individual);
+    }
+}
+document.getElementById('class_batch_class_type')?.addEventListener('change', syncClassAccessFields);
+const editClassBatchWithSchedule = editClassBatch;
+editClassBatch = function (item) {
+    editClassBatchWithSchedule(item);
+    document.getElementById('class_batch_class_type').value = item.class_type || 'batch';
+    document.getElementById('class_batch_access_days').value = item.access_days || '';
+    syncClassAccessFields();
+};
+document.getElementById('classBatchForm')?.addEventListener('reset', () => queueMicrotask(syncClassAccessFields));
 @if($errors->any()) document.getElementById('showClassBatchForm').classList.add('hidden'); @endif
 document.getElementById('class_batch_name')?.addEventListener('input',event=>{if(document.getElementById('class_batch_method').value!=='POST')return;document.getElementById('class_batch_code').value=(event.target.value||'').trim().toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,70);});
 function resetClassZoomForm(){['class_zoom_id','class_zoom_title','class_zoom_url','class_zoom_recording_url','class_zoom_start','class_zoom_end','class_zoom_description'].forEach(id=>document.getElementById(id).value='');document.getElementById('class_zoom_status').value='scheduled';selectClassZoomPlacement({});}

@@ -228,7 +228,7 @@ function showCourseProfile() {
         <section class="course-profile-grid">
             <div><span>Batch Code</span><strong>${escapeHtml(profile.batch_code || '--')}</strong></div>
             <div><span>Modality</span><strong>${escapeHtml(profile.batch_modality || 'Not specified')}</strong></div>
-            <div><span>Start Date</span><strong>${dateLabel(profile.batch_starts_at)}</strong></div>
+            <div><span>${profile.class_type === 'individual' ? 'Access Starts' : 'Start Date'}</span><strong>${dateLabel(profile.class_type === 'individual' ? profile.enrolled_at : profile.batch_starts_at)}</strong></div>
             <div><span>End Date</span><strong>${dateLabel(profile.batch_ends_at)}</strong></div>
             <div><span>Schedule Day</span><strong>${escapeHtml(profile.batch_schedule_day || 'Not specified')}</strong></div>
             <div><span>Class Time</span><strong>${escapeHtml(sessionTimes)}</strong></div>
@@ -1425,7 +1425,7 @@ function renderDashboard() {
                     <h3>${escapeHtml(course.title)}</h3>
                     <p class="enrolled-card-until">Access until ${formatCourseDate(course.batch_ends_at) || 'further notice'}</p>
                     <div class="enrolled-card-facts">
-                        <p><i data-lucide="calendar-days"></i><span>Starts ${formatCourseDate(course.batch_starts_at) || 'to be announced'}</span></p>
+                        <p><i data-lucide="calendar-days"></i><span>${course.class_type === 'individual' ? `${Number(course.access_days)} days from enrollment` : `Starts ${formatCourseDate(course.batch_starts_at) || 'to be announced'}`}</span></p>
                         ${schedule.length ? `<dl class="batch-card-schedule" aria-label="Weekly class schedule">
                             ${schedule.map(({day, time}) => `<dt><i data-lucide="clock-3" aria-hidden="true"></i><span>${escapeHtml(day || 'Class time')}</span></dt><dd>${escapeHtml(time || 'To be announced')}</dd>`).join('')}
                         </dl>` : ''}
@@ -1473,7 +1473,7 @@ function renderDashboard() {
                     const formatContextDate = value => value
                         ? new Date(value).toLocaleDateString('en-US', {month:'long', day:'numeric', year:'numeric'})
                         : 'Not set';
-                    contextDates.textContent = `Start date: ${formatContextDate(course.batch_starts_at)} · Access expiration: ${formatContextDate(course.enrollment_expires_at || course.batch_ends_at)}`;
+                    contextDates.textContent = `Start date: ${formatContextDate(course.class_type === 'individual' ? course.enrolled_at : course.batch_starts_at)} · Access expiration: ${formatContextDate(course.enrollment_expires_at || course.batch_ends_at)}`;
                 }
                 const topicsLoaded = await loadTopicsIfNeeded(course.id);
                 if (!topicsLoaded) return;

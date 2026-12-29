@@ -27,7 +27,10 @@ class EnsureClassStarted
                 ->where('status', 'active')->where(fn ($active) => $active->whereNull('expires_at')->orWhere('expires_at', '>', now())))
             ->first();
         if (!$batch && $request->filled('batch_id')) abort(403, 'An active enrollment in this class is required.');
-        if ($batch?->starts_at && $batch->starts_at->copy()->startOfDay()->isFuture()) {
+        if ($batch && !$batch->isIndividual() && $batch->ends_at && $batch->ends_at->isPast()) {
+            return response()->json(['success'=>false, 'code'=>'class_ended', 'message'=>'This class ended on '.$batch->ends_at->format('F j, Y').'.'], 403)->header('Cache-Control', 'no-store');
+        }
+        if ($batch && !$batch->isIndividual() && $batch->starts_at && $batch->starts_at->copy()->startOfDay()->isFuture()) {
             return response()->json([
                 'success'=>false, 'code'=>'class_not_started',
                 'message'=>'Class has not started yet. Please return on '.$batch->starts_at->format('F j, Y').'.',
