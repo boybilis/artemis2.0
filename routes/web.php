@@ -38,7 +38,7 @@ Route::prefix('api')->group(function () {
     Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
 
     // Authenticated API endpoints
-    Route::middleware('auth')->group(function () {
+    Route::middleware(['auth', \App\Http\Middleware\EnsureClassStarted::class])->group(function () {
         Route::post('/profile/settings', [AuthController::class, 'updateSettings']);
         Route::get('/profile/picture', [ProfilePictureController::class, 'current']);
         Route::post('/profile/picture', [ProfilePictureController::class, 'store'])->middleware('throttle:12,1');

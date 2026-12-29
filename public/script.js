@@ -109,6 +109,10 @@ async function apiRequest(url, method = 'GET', data = null, {silent = false} = {
     try {
         const response = await fetch(url, options);
         const result = await response.json();
+        if (result.code === 'class_not_started') {
+            showClassNotStarted(result.message);
+            return result;
+        }
         if(result.code==='session_replaced')window.handleLearnerSessionReplaced?.();
         if (result.code === 'automatic_payment_disabled') {
             showSystemAlert(result.message, 'Payment Maintenance');
@@ -829,6 +833,27 @@ function showTestBankInstructions({title, itemCount, timeLimitMinutes, coverage 
     });
 }
 
+
+function showClassNotStarted(message) {
+    document.getElementById('class-start-lock')?.remove();
+    const backdrop = document.createElement('div');
+    backdrop.id = 'class-start-lock';
+    backdrop.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(25,52,79,.55);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:1.25rem';
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', 'class-start-lock-title');
+    dialog.style.cssText = 'width:100%;max-width:480px;padding:2rem;border-radius:20px;background:rgba(239,249,253,.96);color:#19344f;text-align:center;box-shadow:0 20px 70px rgba(0,0,0,.2)';
+    dialog.innerHTML = '<div aria-hidden="true" style="font-size:2.5rem;margin-bottom:1rem">&#128274;</div><h2 id="class-start-lock-title" style="font-family:Outfit,sans-serif;margin:0 0 1rem">Class has not started yet</h2><p style="line-height:1.7;margin:0 0 1.5rem"></p><button type="button" class="btn-primary">Back to My Courses</button>';
+    dialog.querySelector('p').textContent = message;
+    const close = () => { backdrop.remove(); document.removeEventListener('keydown', onKeydown); };
+    const onKeydown = event => { if (event.key === 'Escape') close(); if (event.key === 'Tab') { event.preventDefault(); dialog.querySelector('button').focus(); } };
+    dialog.querySelector('button').addEventListener('click', close);
+    backdrop.appendChild(dialog);
+    document.body.appendChild(backdrop);
+    document.addEventListener('keydown', onKeydown);
+    dialog.querySelector('button').focus();
+}
 
 async function loadTopicsIfNeeded(courseId) {
     try {
