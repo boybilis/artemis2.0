@@ -27,6 +27,8 @@ class CourseCloneTest extends TestCase
         $this->actingAs($admin)->post($url,['title'=>'Cloned Review'])->assertRedirect();
         $copy=Course::where('title','Cloned Review')->firstOrFail();
         $this->assertFalse($copy->is_published);
+        $this->assertSame('pending',$copy->approval_status);
+        $this->assertSame('approved',$course->refresh()->approval_status);
         $this->assertSame('Original description',$copy->description);
         $newSubject=Subject::where('course_id',$copy->id)->firstOrFail();
         $newTopic=Topic::where('course_id',$copy->id)->firstOrFail();

@@ -30,6 +30,7 @@ class CourseCloner
                 $course=$source->replicate();
                 $course->assessment_settings=$source->assessment_settings ?? (AssessmentSettings::BASE + ['mode'=>'custom']);
                 $course->title=$title; $course->created_by=$creator; $course->is_published=false;
+                $course->approval_status='pending';
                 if (str_starts_with((string)$course->thumbnail_url,'/storage/')) $course->thumbnail_url=$copyFile($course->thumbnail_url);
                 $course->save();
                 $subjects=[]; $topics=[]; $subtopics=[];

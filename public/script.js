@@ -835,7 +835,8 @@ function showTestBankInstructions({title, itemCount, timeLimitMinutes, coverage 
 
 
 function showClassNotStarted(message) {
-    document.getElementById('class-start-lock')?.remove();
+    if (document.getElementById('class-start-lock')) return;
+    const previousFocus = document.activeElement;
     const backdrop = document.createElement('div');
     backdrop.id = 'class-start-lock';
     backdrop.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(25,52,79,.55);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:1.25rem';
@@ -846,7 +847,7 @@ function showClassNotStarted(message) {
     dialog.style.cssText = 'width:100%;max-width:480px;padding:2rem;border-radius:20px;background:rgba(239,249,253,.96);color:#19344f;text-align:center;box-shadow:0 20px 70px rgba(0,0,0,.2)';
     dialog.innerHTML = '<div aria-hidden="true" style="font-size:2.5rem;margin-bottom:1rem">&#128274;</div><h2 id="class-start-lock-title" style="font-family:Outfit,sans-serif;margin:0 0 1rem">Class has not started yet</h2><p style="line-height:1.7;margin:0 0 1.5rem"></p><button type="button" class="btn-primary">Back to My Courses</button>';
     dialog.querySelector('p').textContent = message;
-    const close = () => { backdrop.remove(); document.removeEventListener('keydown', onKeydown); };
+    const close = () => { backdrop.remove(); document.removeEventListener('keydown', onKeydown); previousFocus?.focus(); };
     const onKeydown = event => { if (event.key === 'Escape') close(); if (event.key === 'Tab') { event.preventDefault(); dialog.querySelector('button').focus(); } };
     dialog.querySelector('button').addEventListener('click', close);
     backdrop.appendChild(dialog);
@@ -1474,12 +1475,10 @@ function renderDashboard() {
                         : 'Not set';
                     contextDates.textContent = `Start date: ${formatContextDate(course.batch_starts_at)} · Access expiration: ${formatContextDate(course.enrollment_expires_at || course.batch_ends_at)}`;
                 }
-                const [topicsLoaded, pData] = await Promise.all([
-                    loadTopicsIfNeeded(course.id),
-                    apiRequest('/api/progress?course_id=' + course.id),
-                    new Promise(resolve => setTimeout(resolve, 300)),
-                ]);
+                const topicsLoaded = await loadTopicsIfNeeded(course.id);
                 if (!topicsLoaded) return;
+                const pData = await apiRequest('/api/progress?course_id=' + course.id + '&batch_id=' + course.batch_id);
+                if (pData?.code === 'class_not_started') return;
                 state.completedTopics = [];
                 state.topicProgressMap = {};
                 state.hasPassedMidterm = false;
