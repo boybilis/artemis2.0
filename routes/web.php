@@ -169,6 +169,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         
         Route::get('/dashboard', [\App\Http\Controllers\ManagementDashboardController::class, 'index'])->name('dashboard');
         Route::middleware(RoleMiddleware::class.':admin')->group(function () {
+            Route::get('/learner-view', [\App\Http\Controllers\LearnerPreviewController::class, 'index'])->name('learner-view');
             Route::get('/branches', [\App\Http\Controllers\BranchController::class, 'index'])->name('branches.index');
             Route::post('/branches', [\App\Http\Controllers\BranchController::class, 'store'])->name('branches.store');
             Route::put('/branches/domain', [\App\Http\Controllers\BranchController::class, 'updateDomain'])->name('branches.domain');

@@ -244,6 +244,9 @@
         </div>
         <div class="nav-actions">
             @yield('header_actions')
+            @if(Auth::user()->hasAdminAccess())
+            <a href="{{ route('admin.learner-view') }}" target="_blank" rel="noopener" class="btn-ghost" style="display:inline-flex;align-items:center;gap:.5rem;text-decoration:none"><i data-lucide="graduation-cap" style="width:18px;height:18px"></i>Learner View</a>
+            @endif
             <button type="button" class="btn-ghost" onclick="openAdminProfileSettings()" title="Account settings">
                 <i data-lucide="settings" style="width:16px;height:16px"></i>
                 <span>Settings</span>
