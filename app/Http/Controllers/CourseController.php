@@ -533,7 +533,7 @@ class CourseController extends Controller
         $data = [
             'courseId' => $course,
             'subject' => ['id'=>$subject->id, 'title'=>$subject->title],
-            'backUrl' => route('admin.content.subjects', $course, false),
+            'backUrl' => request()->boolean('learner_view') ? route('admin.learner-view', [], false) : route('admin.content.subjects', $course, false),
             'topics' => $topics->map(fn ($topic) => [
                 'id'=>$topic->id, 'title'=>$topic->title, 'subjectId'=>$subject->id,
                 'subtopics'=>$topic->subtopics->reject(fn ($sub) => $sub->content_type === 'zoom_link')->values()->map(function ($sub) use ($course, $drive) {
